@@ -35,7 +35,7 @@ A path is the name of an object behind those of the objects around it, outermost
 
 | Path | Holds |
 |---|---|
-| `src/bootstrap/` | The library and its entry: the thread that starts when a process loads it |
+| `src/bootstrap.cpp` | The entry of the library: the thread that starts when a process loads it |
 | `src/core/` | The reading of the reflection, and the dump |
 | `src/sdk/` | What is foreign: the layout of the engine, the image of the program, and the calls of the system |
 | `src/utils/` | Pieces that know nothing of the project |
@@ -43,7 +43,7 @@ A path is the name of an object behind those of the objects around it, outermost
 | `build/cmake/`, `build/nix/` | The logic of the build |
 | `build/<preset>/` | What a preset builds. Git ignores it |
 
-Dependencies run from `bootstrap` through `core` and `sdk` to `utils`, and never back. `target_link_libraries` declares them, and an `#include` that goes another way does not compile. A new directory below `src/` or `tests/` falls under this rule by itself. What a system alone can answer is in a file that bears its name, such as `memory_macos.cpp`, so that no source needs an `#ifdef`.
+Dependencies run from the entry through `core` and `sdk` to `utils`, and never back. `target_link_libraries` declares them, and an `#include` that goes another way does not compile. A new directory below `src/` or `tests/` falls under this rule by itself, and a header belongs to the target that is nearest above it. What a system alone can answer is in a file that bears its name, such as `memory_macos.cpp`, so that no source needs an `#ifdef`.
 
 ## Build
 

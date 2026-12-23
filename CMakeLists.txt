@@ -30,10 +30,7 @@ set(CMAKE_EXPORT_COMPILE_COMMANDS ON)
 set(CMAKE_LIBRARY_OUTPUT_DIRECTORY "${PROJECT_BINARY_DIR}/lib")
 set(CMAKE_RUNTIME_OUTPUT_DIRECTORY "${PROJECT_BINARY_DIR}/bin")
 
-add_subdirectory(src/utils)
-add_subdirectory(src/sdk)
-add_subdirectory(src/core)
-add_subdirectory(src/bootstrap)
+add_subdirectory(src)
 
 if(BUILD_TESTING)
   enable_testing()
