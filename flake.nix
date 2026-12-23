@@ -71,6 +71,7 @@
                 root = ./.;
                 fileset = lib.fileset.unions [
                   ./.clang-format
+                  ./.clang-tidy
                   ./CMakeLists.txt
                   ./CMakePresets.json
                   ./build/cmake
@@ -114,14 +115,23 @@
               dontFixup = true;
             };
 
-          nativePackage = package {
-            preset = "release";
-            platform = native;
-            tested = true;
-          };
+          # What a preset builds for this machine, with its tests run.
+          check =
+            preset:
+            package {
+              inherit preset;
+              platform = native;
+              tested = true;
+            };
+
+          nativePackage = check "release";
         in
         {
-          checks.default = nativePackage;
+          # A sanitizer and the linter each see what the release build does not.
+          checks = {
+            default = nativePackage;
+          }
+          // lib.genAttrs [ "asan" "tsan" "lint" ] check;
 
           devShells = {
             default = shell { PLATFORMS = platformsOf [ native ]; };
