@@ -552,16 +552,19 @@ namespace dumper {
           return std::nullopt;
         }
 
-        auto own   = path( object.address );
-        auto owned = properties( block->get( layout::properties ) );
+        auto        own   = path( object.address );
+        auto        owned = properties( block->get( layout::properties ) );
+        std::string super;
 
-        if ( own.empty( ) || !owned || !is_unchanged( object ) ) {
+        if ( own.empty( ) || !owned
+             || !refer( super, block->get( layout::super ) )
+             || !is_unchanged( object ) ) {
           return std::nullopt;
         }
 
         return Struct {
           .path       = std::move( own ),
-          .super      = path( block->get( layout::super ) ),
+          .super      = std::move( super ),
           .size       = block->get( layout::properties_size ),
           .alignment  = block->get( layout::alignment ),
           .properties = std::move( *owned ),
@@ -700,6 +703,15 @@ namespace dumper {
         return link;
       }
 
+      // Names the object that a type refers to. A type may refer to none, and
+      // then the name stays empty. False when it refers to an object that
+      // cannot be named: an empty name must not stand for both.
+      auto refer( std::string &name, Address object ) -> bool {
+        name = path( object );
+
+        return object == 0 || !name.empty( );
+      }
+
       // Adds what the class of a property keeps behind the shared members.
       auto extend( Property &property, Address tail, std::size_t depth )
         -> bool {
@@ -722,23 +734,18 @@ namespace dumper {
 
         switch ( extra ) {
           case Extra::target :
-            property.target = path( first );
-
-            return true;
+            return refer( property.target, first );
           case Extra::target_and_meta :
-            property.target = path( first );
-            property.meta   = path( second );
-
-            return true;
+            return refer( property.target, first )
+                && refer( property.meta, second );
           case Extra::element :
             return nest( property, first, depth );
           case Extra::key_and_value :
             return nest( property, first, depth )
                 && nest( property, second, depth );
           case Extra::enumeration :
-            property.target = path( second );
-
-            return nest( property, first, depth );
+            return refer( property.target, second )
+                && nest( property, first, depth );
           case Extra::bit :
             if ( block->get( layout::field_mask ) != layout::whole_byte ) {
               property.bit = Bit {

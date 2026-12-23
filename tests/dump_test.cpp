@@ -373,6 +373,28 @@ TEST_CASE( "a name of a block that the pool does not have is no name" ) {
   CHECK( dump.classes.size( ) == 8 );
 }
 
+TEST_CASE( "a type that refers to nothing is dumped, and to noise is not" ) {
+  Engine engine;
+  auto  &world = engine.world( );
+
+  // The first property refers to no class, which a program may have stripped.
+  world.add_property( add_class( engine, "Bare" ), "ObjectProperty", "None",
+                      0x30, 8 );
+
+  // The second refers to an address in the first page, where no object is.
+  put( behind( world.add_property( add_class( engine, "Lost" ),
+                                   "ObjectProperty", "Gone", 0x30, 8 ) ),
+       tail::first, 0x10 );
+
+  auto const dump = engine.dump( );
+
+  CHECK( dump.unreadable == 1 );
+  CHECK( find( dump.classes, "/Script/CoreUObject.Bare" )
+           .properties.front( )
+           .target.empty( ) );
+  CHECK_FALSE( has( dump.classes, "/Script/CoreUObject.Lost" ) );
+}
+
 TEST_CASE( "an object that is around itself is left out" ) {
   Engine     engine;
   auto const inside = add_class( engine, "Inside" );
