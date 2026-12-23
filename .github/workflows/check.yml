@@ -1,0 +1,34 @@
+name: check
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+# A run reads the sources and writes nothing back.
+permissions:
+  contents: read
+
+concurrency:
+  group: check-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  check:
+    # The sources are written for macOS on arm64 alone.
+    runs-on: macos-26
+    timeout-minutes: 45
+
+    steps:
+      # An action is named by the commit of its release: a tag can be moved.
+      - name: Check out the sources
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Install Nix
+        uses: cachix/install-nix-action@f0447bf06aa65bf41cbcb8dc59be1676534b620c # v32.1.1
+
+      # Builds and tests release, asan, and tsan, and runs clang-tidy.
+      - name: Check
+        run: nix flake check --print-build-logs
