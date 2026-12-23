@@ -49,7 +49,6 @@ InlayHints:
 Style:
   AngledHeaders:
     - 'extern/.*'
-    - 'include/.*'
   FullyQualifiedNamespaces:
     - 'boost'
     - 'std'

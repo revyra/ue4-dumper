@@ -251,5 +251,5 @@ CheckOptions:
   readability-uniqueptr-delete-release.PreferResetCall: true
   readability-uppercase-literal-suffix.IgnoreMacros: false
   readability-uppercase-literal-suffix.NewSuffixes: true
-HeaderFilterRegex: '/(apps|include|src|tests)/.*\.hpp$'
+HeaderFilterRegex: '/(src|tests)/.*\.hpp$'
 WarningsAsErrors: '*'
