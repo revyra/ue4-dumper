@@ -15,6 +15,7 @@
 #include <ios>
 #include <optional>
 #include <ostream>
+#include <ranges>
 #include <string_view>
 #include <system_error>
 #include <thread>
@@ -91,12 +92,16 @@ namespace {
 
   using Clock = std::chrono::steady_clock;
 
-  // Writes the types that the dumps have shown so far, and reports it.
-  // `changed` of them came with the dump that was started at `started`. False
-  // when the file could not be written.
+  // Writes the types that the dumps have shown so far, and reports it with
+  // what the dump that was started at `started` changed. False when the file
+  // could not be written.
   auto write( dumper::Dump const &types, sdk::MainImage const &image,
-              std::size_t changed, Clock::time_point started ) -> bool {
-    auto const place = save(
+              dumper::Change const &change, Clock::time_point started )
+    -> bool {
+    // A type that reads differently is rare, and each is worth a look. A
+    // flood of them is not.
+    constexpr std::size_t named = 8;
+    auto const            place = save(
       dumper::to_json( types, { .name = image.name, .uuid = image.uuid } ),
       image.name );
 
@@ -107,13 +112,18 @@ namespace {
     }
 
     report( "{} classes, {} structs, {} functions, and {} enums are in {}; {} "
-            "of them are new or changed, from {} objects, of which {} could "
-            "not be read; it took {}",
+            "of them are new and {} read differently, from {} objects, of "
+            "which {} could not be read; it took {}",
             types.classes.size( ), types.structs.size( ),
             types.functions.size( ), types.enums.size( ), place->string( ),
-            changed, types.objects, types.unreadable,
+            change.added, change.replaced.size( ), types.objects,
+            types.unreadable,
             std::chrono::duration_cast< std::chrono::milliseconds >(
               Clock::now( ) - started ) );
+
+    for ( auto const &path : change.replaced | std::views::take( named ) ) {
+      report( "reads differently: {}", path );
+    }
 
     return true;
   }
@@ -155,10 +165,10 @@ namespace {
       known   = known || answers;
 
       if ( read ) {
-        auto const changed = archive.add( std::move( *read ) );
+        auto const change = archive.add( std::move( *read ) );
 
-        if ( changed > 0
-             && !write( archive.types( ), image, changed, started ) ) {
+        if ( ( change.added > 0 || !change.replaced.empty( ) )
+             && !write( archive.types( ), image, change, started ) ) {
           return;
         }
       }

@@ -507,10 +507,18 @@ TEST_CASE( "an archive counts the types that are new or have changed" ) {
 
   dumper::Archive archive;
 
-  CHECK( archive.add( first ) == 2 );
-  CHECK( archive.add( first ) == 0 );
-  CHECK( archive.add( second ) == 3 );
-  CHECK( archive.add( second ) == 0 );
+  CHECK( archive.add( first ).added == 2 );
+  CHECK( archive.add( first ).added == 0 );
+
+  auto const change = archive.add( second );
+
+  CHECK( change.added == 2 );
+  CHECK( change.replaced == std::vector< std::string > { "/A.One" } );
+
+  auto const again = archive.add( second );
+
+  CHECK( again.added == 0 );
+  CHECK( again.replaced.empty( ) );
 }
 
 TEST_CASE( "an archive keeps what its dumps had between them" ) {

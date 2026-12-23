@@ -151,12 +151,21 @@ namespace dumper {
   // Every type that the dumps of one program have shown. The engine loads
   // types as it needs them and lets them go again, so a dump has only those of
   // its moment, and the archive keeps what the dumps had between them.
+  // What a dump changed in an archive.
+  struct Change {
+    // How many types the archive did not have.
+    std::size_t added = 0;
+
+    // The paths of the types that the dump reads differently than the archive
+    // had them.
+    std::vector< std::string > replaced;
+  };
+
   class Archive {
   public:
     // Takes the types of a dump in: a type that the archive has is replaced by
-    // what the dump says about it now, and one that the dump lacks stays. Says
-    // how many types are new or other than before.
-    auto add( Dump fresh ) -> std::size_t;
+    // what the dump says about it now, and one that the dump lacks stays.
+    auto add( Dump fresh ) -> Change;
 
     // The types in the order in which they first came. The numbers of objects
     // are those of the dump that was added last.
