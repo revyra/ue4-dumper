@@ -1,5 +1,7 @@
 # dumper
 
+[![check](https://github.com/revyra/ue4-dumper/actions/workflows/check.yml/badge.svg)](https://github.com/revyra/ue4-dumper/actions/workflows/check.yml)
+
 A reflection dumper for Unreal Engine 4.26. It is a C++23 library that the loader of macOS inserts into a running game. From inside the process it reads the reflection of the engine and writes every class, struct, function, and enumeration to one JSON file.
 
 Tested on Wuthering Waves 4.0, macOS arm64. Four minutes into a session the file holds 5,761 classes, 4,250 structs, 23,536 functions, and 2,100 enumerations, taken from 293,709 objects, and one pass over the engine takes 0.3 to 3 seconds. The project is a study of how the engine lays out its reflection in a shipped program; see the [disclaimer](#disclaimer).
@@ -11,8 +13,7 @@ One file, `dumper-<program>.json`. Abridged here; [output.md](output.md) describ
 ```jsonc
 {
   "image": { "name": "Client-Mac-Shipping", "uuid": "DA19F956-AD85-321F-A82C-B97D9611E79E" },
-  "objects": 293709,
-  "unreadable": 0,
+  "objects": 293709, "unreadable": 0,
   "classes": [
     { "path": "/Script/Engine.Actor", "super": "/Script/CoreUObject.Object", "size": 688, "alignment": 8,
       "properties": [
@@ -29,8 +30,7 @@ One file, `dumper-<program>.json`. Abridged here; [output.md](output.md) describ
       "parameters_size": 8, "parameters": [ /* properties, the return value among them */ ] }
   ],
   "enums": [
-    { "path": "/Script/CoreUObject.EAxis",
-      "constants": [ { "name": "EAxis::None", "value": 0 }, { "name": "EAxis::X", "value": 1 } ] }
+    { "path": "/Script/CoreUObject.EAxis", "constants": [ { "name": "EAxis::X", "value": 1 } ] }
   ]
 }
 ```
