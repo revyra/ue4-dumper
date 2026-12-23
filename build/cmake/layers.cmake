@@ -28,6 +28,31 @@ function(own_targets result)
   set(${result} "${found}" PARENT_SCOPE)
 endfunction()
 
+# Leaves out the files below a directory that has a target of its own and lies
+# below `directory`: a header has one owner, the target that is nearest above it.
+function(without_nested result directory)
+  set(kept "")
+
+  foreach(file IN LISTS ARGN)
+    set(nested FALSE)
+
+    foreach(other IN LISTS target_directories)
+      cmake_path(IS_PREFIX directory "${other}" below)
+      cmake_path(IS_PREFIX other "${file}" inside)
+
+      if(below AND inside AND NOT other STREQUAL directory)
+        set(nested TRUE)
+      endif()
+    endforeach()
+
+    if(NOT nested)
+      list(APPEND kept "${file}")
+    endif()
+  endforeach()
+
+  set(${result} "${kept}" PARENT_SCOPE)
+endfunction()
+
 # Refuses an #include that the link graph does not allow: a header of a target is
 # open only to the targets that link to it. The map lists the headers and the links
 # of each target, and Clang compares every #include with it. The headers stay plain
@@ -36,6 +61,14 @@ endfunction()
 function(enforce_layers)
   set(map_file "${PROJECT_BINARY_DIR}/layers/map.modulemap")
   set(map "")
+  set(target_directories "")
+
+  foreach(target IN LISTS ARGV)
+    get_target_property(directory ${target} SOURCE_DIR)
+    list(APPEND target_directories "${directory}")
+  endforeach()
+
+  list(REMOVE_DUPLICATES target_directories)
 
   foreach(target IN LISTS ARGV)
     get_target_property(directory ${target} SOURCE_DIR)
@@ -49,6 +82,8 @@ function(enforce_layers)
       "${directory}/*.hpp"
       "${directory}/*.hxx"
     )
+    without_nested(fragments "${directory}" ${fragments})
+    without_nested(headers "${directory}" ${headers})
 
     if(public_headers)
       list(APPEND headers ${public_headers})
