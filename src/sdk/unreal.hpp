@@ -80,6 +80,13 @@ namespace dumper::sdk::unreal {
   namespace object {
     inline constexpr std::size_t size = 0x30;
 
+    inline constexpr Field< std::uint32_t, 0x08 > flags;
+
+    // The object holds the default values of its class, by
+    // UClass::CreateDefaultObject, which allocates it with the flags 0x31. The
+    // bit among them is the one of the engine as it is published.
+    inline constexpr std::uint32_t class_default = 0x10;
+
     inline constexpr Field< Address, 0x10 > type;
     inline constexpr Field< Name, 0x18 >    name;
     inline constexpr Field< Address, 0x28 > outer;

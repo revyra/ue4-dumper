@@ -87,6 +87,8 @@ namespace dumper {
     // The size of the block that holds the parameters and the result.
     std::uint16_t parameters_size = 0;
 
+    // The parameters and the result, each with the flag of one. A function
+    // that a script defines has its local variables behind them, without it.
     std::vector< Property > parameters;
   };
 

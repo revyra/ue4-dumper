@@ -245,6 +245,26 @@ TEST_CASE( "an enumeration is dumped with its constants" ) {
   CHECK( read.constants.at( 2 ).value == 255 );
 }
 
+TEST_CASE( "the default object of a class of types is no type" ) {
+  Engine     engine;
+  auto      &world = engine.world( );
+  auto const core  = engine.core( );
+
+  for ( auto const type : { core.type, core.function, core.enumeration } ) {
+    put( world.add_object( type, world.name( "Default__Type" ), core.package,
+                           0x200 ),
+         unreal::object::flags, unreal::object::class_default | 0x21U );
+  }
+
+  auto const dump = engine.dump( );
+
+  CHECK( dump.objects == 13 );
+  CHECK( dump.unreadable == 0 );
+  CHECK( dump.classes.size( ) == 8 );
+  CHECK( dump.functions.empty( ) );
+  CHECK( dump.enums.empty( ) );
+}
+
 TEST_CASE( "a name has its number behind it, and may be UTF-16" ) {
   Engine     engine;
   auto      &world = engine.world( );

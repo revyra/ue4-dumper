@@ -48,6 +48,11 @@ namespace dumper {
       unreal::Name name {};
       Address      outer = 0;
 
+      // Whether it holds the default values of its class. Such an object is of
+      // the class that it stands for, so the default object of the class of
+      // functions looks like a function and is none.
+      bool is_default = false;
+
       friend auto operator== ( Object const &, Object const & ) -> bool
         = default;
     };
@@ -59,11 +64,14 @@ namespace dumper {
         return std::nullopt;
       }
 
+      auto const flags = block->get( unreal::object::flags );
+
       return Object {
-        .address = address,
-        .type    = block->get( unreal::object::type ),
-        .name    = block->get( unreal::object::name ),
-        .outer   = block->get( unreal::object::outer ),
+        .address    = address,
+        .type       = block->get( unreal::object::type ),
+        .name       = block->get( unreal::object::name ),
+        .outer      = block->get( unreal::object::outer ),
+        .is_default = ( flags & unreal::object::class_default ) != 0,
       };
     }
 
@@ -406,6 +414,10 @@ namespace dumper {
       }
 
       auto collect( Dump &dump, Object const &object ) -> void {
+        if ( object.is_default ) {
+          return;
+        }
+
         auto const told = kind( object.type );
 
         if ( !told ) {
