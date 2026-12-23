@@ -6,6 +6,7 @@
 #include "sdk/unreal.hpp"
 #include "utils/bytes.hpp"
 
+#include <algorithm>
 #include <array>
 #include <cstddef>
 #include <cstdint>
@@ -65,13 +66,9 @@ namespace dumper {
         Entry {              "WeakObjectProperty",          Extra::target },
       };
 
-      for ( auto const &[ name, extra ] : table ) {
-        if ( name == type ) {
-          return extra;
-        }
-      }
+      auto const *const found = std::ranges::find( table, type, &Entry::first );
 
-      return Extra::none;
+      return found == table.end( ) ? Extra::none : found->second;
     }
 
     // Whether the object is still the one that the array had. The engine

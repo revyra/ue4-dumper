@@ -2,9 +2,9 @@
 
 #include "sdk/memory.hpp"
 #include "sdk/unreal.hpp"
-#include "utils/bytes.hpp"
 #include "utils/utf.hpp"
 
+#include <algorithm>
 #include <cstddef>
 #include <cstdint>
 #include <format>
@@ -31,13 +31,12 @@ namespace dumper {
     }
 
     auto units( Bytes text ) -> std::u16string {
-      return utils::records< sizeof( char16_t ) >( text )
-           | std::views::transform(
-               []( std::span< std::byte const, sizeof( char16_t ) > unit )
-                 -> char16_t {
-                 return utils::from_bytes< char16_t >( unit );
-               } )
-           | std::ranges::to< std::u16string >( );
+      std::u16string result( text.size( ) / sizeof( char16_t ), u'\0' );
+      auto const     into = std::as_writable_bytes( std::span { result } );
+
+      std::ranges::copy( text.first( into.size( ) ), into.begin( ) );
+
+      return result;
     }
   } // namespace
 

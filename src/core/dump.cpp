@@ -8,6 +8,7 @@
 #include "sdk/memory.hpp"
 #include "sdk/unreal.hpp"
 
+#include <algorithm>
 #include <array>
 #include <cstddef>
 #include <cstdint>
@@ -46,13 +47,9 @@ namespace dumper {
         Entry {   first::enumeration, Kind::enumeration },
       };
 
-      for ( auto const &[ wanted, kind ] : table ) {
-        if ( wanted == path ) {
-          return kind;
-        }
-      }
+      auto const *const found = std::ranges::find( table, path, &Entry::first );
 
-      return Kind::other;
+      return found == table.end( ) ? Kind::other : found->second;
     }
 
     // One dump: the objects of the array, the ones among them that describe a

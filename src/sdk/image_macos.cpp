@@ -2,12 +2,11 @@
 #include "utils/bytes.hpp"
 
 #include <algorithm>
+#include <array>
 #include <crt_externs.h>
 #include <cstddef>
 #include <cstdint>
 #include <filesystem>
-#include <format>
-#include <iterator>
 #include <mach-o/dyld.h>
 #include <mach-o/loader.h>
 #include <mach-o/nlist.h>
@@ -16,6 +15,7 @@
 #include <span>
 #include <string>
 #include <string_view>
+#include <uuid/uuid.h>
 #include <vector>
 
 namespace dumper::sdk {
@@ -206,24 +206,17 @@ namespace dumper::sdk {
         return {};
       }
 
-      path.resize( std::min( path.find( '\0' ), path.size( ) ) );
-
-      return std::filesystem::path { path }.filename( ).string( );
+      // The path ends at its first zero, and the room behind it is no part of
+      // it.
+      return std::filesystem::path { path.c_str( ) }.filename( ).string( );
     }
 
     auto text_of( std::span< std::uint8_t const, 16 > uuid ) -> std::string {
-      std::string text;
+      std::array< char, sizeof( uuid_string_t ) > text {};
 
-      for ( auto const [ index, byte ] :
-            std::views::zip( std::views::iota( 0 ), uuid ) ) {
-        if ( index == 4 || index == 6 || index == 8 || index == 10 ) {
-          text.push_back( '-' );
-        }
+      ::uuid_unparse_upper( uuid.data( ), text.data( ) );
 
-        std::format_to( std::back_inserter( text ), "{:02X}", byte );
-      }
-
-      return text;
+      return text.data( );
     }
   } // namespace
 

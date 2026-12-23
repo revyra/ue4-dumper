@@ -184,14 +184,10 @@ namespace dumper {
   }
 
   auto matches( Enum const &read, known::Enumeration const &expected ) -> bool {
-    return read.constants.size( ) >= expected.first.size( )
-        && std::ranges::equal( read.constants
-                                 | std::views::take( expected.first.size( ) ),
-                               expected.first,
-                               []( Constant const        &constant,
-                                   known::Constant const &known ) -> bool {
-                                 return constant.name == known.name
-                                     && constant.value == known.value;
-                               } );
+    return std::ranges::starts_with(
+      read.constants, expected.first,
+      []( Constant const &constant, known::Constant const &known ) -> bool {
+        return constant.name == known.name && constant.value == known.value;
+      } );
   }
 } // namespace dumper
