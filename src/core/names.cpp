@@ -31,10 +31,12 @@ namespace dumper {
     }
 
     auto units( Bytes text ) -> std::u16string {
-      return utils::records( text, sizeof( char16_t ) )
-           | std::views::transform( []( Bytes unit ) -> char16_t {
-               return utils::load< char16_t >( unit, 0 ).value_or( u'\0' );
-             } )
+      return utils::records< sizeof( char16_t ) >( text )
+           | std::views::transform(
+               []( std::span< std::byte const, sizeof( char16_t ) > unit )
+                 -> char16_t {
+                 return utils::from_bytes< char16_t >( unit );
+               } )
            | std::ranges::to< std::u16string >( );
     }
   } // namespace
@@ -77,9 +79,8 @@ namespace dumper {
       return std::nullopt;
     }
 
-    auto const block
-      = sdk::read( pool_ + pool::blocks + ( sizeof( sdk::Address ) * number ),
-                   sdk::Field< sdk::Address, 0 > {} );
+    auto const block = sdk::read< sdk::Address >(
+      pool_ + pool::blocks + ( sizeof( sdk::Address ) * number ) );
 
     if ( !block || *block == 0 ) {
       return std::nullopt;

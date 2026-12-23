@@ -5,7 +5,6 @@
 #include <crt_externs.h>
 #include <cstddef>
 #include <cstdint>
-#include <expected>
 #include <filesystem>
 #include <format>
 #include <iterator>
@@ -164,20 +163,20 @@ namespace dumper::sdk {
       std::vector< std::uintptr_t > addresses( wanted.size( ) );
       std::vector< std::size_t >    hits( wanted.size( ) );
 
-      for ( auto const entry : utils::records( table, sizeof( nlist_64 ) ) ) {
-        auto const symbol = utils::load< nlist_64 >( entry, 0 );
+      for ( auto const entry : utils::records< sizeof( nlist_64 ) >( table ) ) {
+        auto const symbol = utils::from_bytes< nlist_64 >( entry );
 
-        if ( !symbol || !is_defined( *symbol ) ) {
+        if ( !is_defined( symbol ) ) {
           continue;
         }
 
         auto const name = strings.substr(
-          std::min< std::size_t >( symbol->n_un.n_strx, strings.size( ) ) );
+          std::min< std::size_t >( symbol.n_un.n_strx, strings.size( ) ) );
 
         for ( auto &&[ candidate, address, count ] :
               std::views::zip( wanted, addresses, hits ) ) {
           if ( names( name, candidate ) ) {
-            address = symbol->n_value + slide;
+            address = symbol.n_value + slide;
             ++count;
           }
         }
@@ -229,21 +228,17 @@ namespace dumper::sdk {
   } // namespace
 
   auto main_image( std::span< std::string_view const > symbols )
-    -> std::expected< MainImage, ImageError > {
+    -> std::optional< MainImage > {
     mach_header_64 const *const header = ::_NSGetMachExecuteHeader( );
 
     if ( header == nullptr || header->magic != MH_MAGIC_64 ) {
-      return std::unexpected( ImageError::malformed );
+      return std::nullopt;
     }
 
     auto const commands = commands_of( *header );
 
-    if ( !commands.text ) {
-      return std::unexpected( ImageError::malformed );
-    }
-
-    if ( !commands.linkedit || !commands.symbols ) {
-      return std::unexpected( ImageError::no_symbol_table );
+    if ( !commands.text || !commands.linkedit || !commands.symbols ) {
+      return std::nullopt;
     }
 
     auto const &table = *commands.symbols;
@@ -251,7 +246,7 @@ namespace dumper::sdk {
       = linkedit_of( *header, *commands.text, *commands.linkedit );
 
     if ( !linkedit ) {
-      return std::unexpected( ImageError::malformed );
+      return std::nullopt;
     }
 
     auto const entries
@@ -260,7 +255,7 @@ namespace dumper::sdk {
     auto const strings = range( *linkedit, table.stroff, table.strsize );
 
     if ( !entries || !strings ) {
-      return std::unexpected( ImageError::no_symbol_table );
+      return std::nullopt;
     }
 
     auto const slide
@@ -270,7 +265,7 @@ namespace dumper::sdk {
       .name  = file_name( ),
       .uuid  = commands.uuid ? text_of( commands.uuid->uuid ) : std::string {},
       .slide = slide,
-      .code  = reinterpret_cast< std::uintptr_t >( header ),
+      .code  = commands.text->vmaddr,
       .code_size = commands.text->vmsize,
       .symbols   = resolve(
         *entries,

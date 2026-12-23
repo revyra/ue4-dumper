@@ -43,14 +43,13 @@ namespace {
   // same, with a word about it and less often. False when the flag cannot be
   // read.
   auto wait_for( sdk::Address running ) -> bool {
-    constexpr sdk::Field< std::uint8_t, 0 > flag;
-    constexpr std::chrono::minutes          patience { 5 };
+    constexpr std::chrono::minutes patience { 5 };
 
     auto const started = Clock::now( );
     bool       overdue = false;
 
     while ( true ) {
-      auto const value = sdk::read( running, flag );
+      auto const value = sdk::read< std::uint8_t >( running );
 
       if ( !value || *value != 0 ) {
         return value.has_value( );

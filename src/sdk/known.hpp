@@ -30,7 +30,14 @@ namespace dumper::sdk::unreal::known {
       = "/Script/CoreUObject.Default__Object";
   } // namespace first
 
-  // A property of a known type. What is empty or zero is not asked for.
+  // The one property that a property holds: its class, and the size of one
+  // element.
+  struct Element {
+    std::string_view type;
+    std::int32_t     size = 0;
+  };
+
+  // A property of a known type. What a row leaves out is not asked for.
   struct Member {
     std::string_view name;
 
@@ -39,20 +46,18 @@ namespace dumper::sdk::unreal::known {
 
     // Where an object keeps it. A program may move the members of a class, so
     // only a struct that no program changes is asked.
-    std::optional< std::int32_t > offset;
+    std::optional< std::int32_t > offset = std::nullopt;
 
     // The size of one element, and with it that there is one element.
-    std::int32_t size = 0;
+    std::optional< std::int32_t > size = std::nullopt;
 
     // The flags that it has at least.
     std::uint64_t flags = 0;
 
     // The path of what its type names.
-    std::string_view target;
+    std::optional< std::string_view > target = std::nullopt;
 
-    // The class of the one property that it holds, and the size of that.
-    std::string_view inner;
-    std::int32_t     inner_size = 0;
+    std::optional< Element > inner = std::nullopt;
   };
 
   // How a type keeps its flags.
@@ -69,9 +74,9 @@ namespace dumper::sdk::unreal::known {
 
   // A class or a struct.
   struct Struct {
-    std::string_view path;
-    std::int32_t     size      = 0;
-    std::int32_t     alignment = 0;
+    std::string_view              path;
+    std::optional< std::int32_t > size      = std::nullopt;
+    std::optional< std::int32_t > alignment = std::nullopt;
 
     // Whether it has these members and no other, in this order. A program
     // adds members to a class, so only a struct that no program changes is
@@ -109,38 +114,29 @@ namespace dumper::sdk::unreal::known {
 
   namespace members {
     // What the engine gives every number by itself.
-    inline constexpr auto number = property::flag::number;
+    using property::flag::number;
 
     inline constexpr std::array vector {
       Member {
-              .name       = "X",
-              .type       = "FloatProperty",
-              .offset     = 0,
-              .size       = 4,
-              .flags      = number,
-              .target     = {},
-              .inner      = {},
-              .inner_size = 0,
+              .name   = "X",
+              .type   = "FloatProperty",
+              .offset = 0,
+              .size   = 4,
+              .flags  = number,
               },
       Member {
-              .name       = "Y",
-              .type       = "FloatProperty",
-              .offset     = 4,
-              .size       = 4,
-              .flags      = number,
-              .target     = {},
-              .inner      = {},
-              .inner_size = 0,
+              .name   = "Y",
+              .type   = "FloatProperty",
+              .offset = 4,
+              .size   = 4,
+              .flags  = number,
               },
       Member {
-              .name       = "Z",
-              .type       = "FloatProperty",
-              .offset     = 8,
-              .size       = 4,
-              .flags      = number,
-              .target     = {},
-              .inner      = {},
-              .inner_size = 0,
+              .name   = "Z",
+              .type   = "FloatProperty",
+              .offset = 8,
+              .size   = 4,
+              .flags  = number,
               },
     };
 
@@ -148,48 +144,34 @@ namespace dumper::sdk::unreal::known {
       Member {
               .name       = "PackageNames",
               .type       = "ArrayProperty",
-              .offset     = std::nullopt,
-              .size       = 0,
-              .flags      = 0,
-              .target     = {},
-              .inner      = "NameProperty",
-              .inner_size = std::int32_t { sizeof( Name ) },
+              .inner = Element {
+                .type = "NameProperty",
+                .size = std::int32_t { sizeof( Name ) },
+              },
               },
     };
 
     inline constexpr std::array actor {
       Member {
-              .name       = "Owner",
-              .type       = "ObjectProperty",
-              .offset     = std::nullopt,
-              .size       = 0,
-              .flags      = 0,
-              .target     = "/Script/Engine.Actor",
-              .inner      = {},
-              .inner_size = 0,
+              .name   = "Owner",
+              .type   = "ObjectProperty",
+              .target = "/Script/Engine.Actor",
               },
       Member {
-              .name       = "SpawnCollisionHandlingMethod",
-              .type       = "EnumProperty",
-              .offset     = std::nullopt,
-              .size       = 0,
-              .flags      = 0,
-              .target     = "/Script/Engine.ESpawnActorCollisionHandlingMethod",
-              .inner      = "ByteProperty",
-              .inner_size = 1,
+              .name   = "SpawnCollisionHandlingMethod",
+              .type   = "EnumProperty",
+              .target = "/Script/Engine.ESpawnActorCollisionHandlingMethod",
+              .inner  = Element { .type = "ByteProperty", .size = 1 },
               },
     };
 
     inline constexpr std::array event {
       Member {
-              .name       = "EntryPoint",
-              .type       = "IntProperty",
-              .offset     = 0,
-              .size       = 4,
-              .flags      = number | property::flag::parameter,
-              .target     = {},
-              .inner      = {},
-              .inner_size = 0,
+              .name   = "EntryPoint",
+              .type   = "IntProperty",
+              .offset = 0,
+              .size   = 4,
+              .flags  = number | property::flag::parameter,
               },
     };
 
@@ -215,15 +197,11 @@ namespace dumper::sdk::unreal::known {
             .alignment = 4,
             .exact     = true,
             .members   = members::vector,
-            .flags     = Flags::unasked,
             },
     Struct {
-            .path      = "/Script/CoreUObject.ARFilter",
-            .size      = 0,
-            .alignment = 0,
-            .exact     = false,
-            .members   = members::filter,
-            .flags     = Flags::whole,
+            .path    = "/Script/CoreUObject.ARFilter",
+            .members = members::filter,
+            .flags   = Flags::whole,
             },
   };
 
@@ -231,12 +209,9 @@ namespace dumper::sdk::unreal::known {
   // thing and the second, and where a flag keeps its byte and its bit.
   inline constexpr std::array classes {
     Struct {
-            .path      = "/Script/Engine.Actor",
-            .size      = 0,
-            .alignment = 0,
-            .exact     = false,
-            .members   = members::actor,
-            .flags     = Flags::shared,
+            .path    = "/Script/Engine.Actor",
+            .members = members::actor,
+            .flags   = Flags::shared,
             },
   };
 

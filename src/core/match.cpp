@@ -22,26 +22,25 @@ namespace dumper {
       -> bool {
       return property.name == member.name && property.type == member.type
           && ( !member.offset || property.offset == *member.offset )
-          && ( member.size == 0
-               || ( property.size == member.size && property.count == 1 ) )
+          && ( !member.size
+               || ( property.size == *member.size && property.count == 1 ) )
           && ( property.flags & member.flags ) == member.flags;
     }
 
     // Whether the property refers to what the member refers to.
     auto refers_alike( Property const &property, known::Member const &member )
       -> bool {
-      if ( !member.target.empty( ) && property.target != member.target ) {
+      if ( member.target && property.target != *member.target ) {
         return false;
       }
 
-      if ( member.inner.empty( ) ) {
+      if ( !member.inner ) {
         return true;
       }
 
       return property.inner.size( ) == 1
-          && property.inner.front( ).type == member.inner
-          && ( member.inner_size == 0
-               || property.inner.front( ).size == member.inner_size );
+          && property.inner.front( ).type == member.inner->type
+          && property.inner.front( ).size == member.inner->size;
     }
 
     // The properties that stand for the members, in the order of the members.
@@ -142,9 +141,8 @@ namespace dumper {
     auto const found
       = pair_up( read.properties, expected.members, expected.exact );
 
-    if ( !found || ( expected.size != 0 && read.size != expected.size )
-         || ( expected.alignment != 0
-              && read.alignment != expected.alignment ) ) {
+    if ( !found || ( expected.size && read.size != *expected.size )
+         || ( expected.alignment && read.alignment != *expected.alignment ) ) {
       return DumpError::properties_differ;
     }
 

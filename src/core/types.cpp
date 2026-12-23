@@ -162,16 +162,15 @@ namespace dumper {
     Enum result { .path = std::move( own ), .constants = {} };
 
     for ( auto const constant :
-          utils::records( bytes, layout::constant::size ) ) {
-      auto const name  = sdk::load( constant, layout::constant::name );
-      auto const value = sdk::load( constant, layout::constant::value );
-      auto       text  = name ? paths_.text( *name ) : std::nullopt;
+          utils::records< layout::constant::size >( bytes ) ) {
+      auto text = paths_.text( sdk::load( constant, layout::constant::name ) );
 
-      if ( !text || !value ) {
+      if ( !text ) {
         return std::nullopt;
       }
 
-      result.constants.emplace_back( std::move( *text ), *value );
+      result.constants.emplace_back(
+        std::move( *text ), sdk::load( constant, layout::constant::value ) );
     }
 
     if ( !is_unchanged( object ) ) {

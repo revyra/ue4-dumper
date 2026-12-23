@@ -236,7 +236,7 @@ namespace dumper {
       // Whether the address of a function, as a dump has it, is one of the
       // code of the program.
       [[nodiscard]] auto is_code( std::uintptr_t native ) const -> bool {
-        return native + engine_.slide - engine_.code < engine_.code_size;
+        return native - engine_.code < engine_.code_size;
       }
 
       Found  found_;

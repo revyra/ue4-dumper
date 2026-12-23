@@ -23,8 +23,9 @@ namespace dumper {
     // dumped without it, so that it is the one a disassembler shows.
     std::uintptr_t slide = 0;
 
-    // The code of the program: where it starts in this process, and how long
-    // it is. The code of a function that every engine has must lie in it.
+    // The code of the program: where it starts in the addresses of its file,
+    // and how long it is. The code of a function that every game has must lie
+    // in it.
     std::uintptr_t code      = 0;
     std::size_t    code_size = 0;
   };

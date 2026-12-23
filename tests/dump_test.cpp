@@ -49,7 +49,7 @@ namespace {
         .objects   = reinterpret_cast< Address >( objects_.data( ) ),
         .names     = reinterpret_cast< Address >( names_.data( ) ),
         .slide     = slide,
-        .code      = code,
+        .code      = code - slide,
         .code_size = code_size,
       };
     }

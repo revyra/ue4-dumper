@@ -2,7 +2,6 @@
 
 #include <cstddef>
 #include <cstdint>
-#include <expected>
 #include <optional>
 #include <span>
 #include <string>
@@ -21,8 +20,8 @@ namespace dumper::sdk {
     // What the loader added to each address of the file.
     std::uintptr_t slide = 0;
 
-    // The segment of its code: where it starts in the process, and how long
-    // it is.
+    // The segment of its code: where it starts in the addresses of the file,
+    // and how long it is.
     std::uintptr_t code      = 0;
     std::size_t    code_size = 0;
 
@@ -31,13 +30,9 @@ namespace dumper::sdk {
     std::vector< std::optional< std::uintptr_t > > symbols;
   };
 
-  enum class ImageError : std::uint8_t {
-    malformed,
-    no_symbol_table,
-  };
-
   // The names are those of the symbol table: mangled, with the underscore that
-  // the system puts in front.
+  // the system puts in front. There is no image when its header or its symbol
+  // table cannot be read.
   [[nodiscard]] auto main_image( std::span< std::string_view const > symbols )
-    -> std::expected< MainImage, ImageError >;
+    -> std::optional< MainImage >;
 } // namespace dumper::sdk

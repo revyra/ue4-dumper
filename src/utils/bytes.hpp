@@ -41,13 +41,12 @@ namespace dumper::utils {
   // The bytes as records of one size, in their order. What is left behind the
   // last whole record is none. The library that the project builds with has no
   // std::views::chunk yet.
-  [[nodiscard]] constexpr auto records( std::span< std::byte const > bytes,
-                                        std::size_t                  size ) {
-    return std::views::iota( std::size_t { 0 }, bytes.size( ) / size )
-         | std::views::transform(
-             [ bytes,
-               size ]( std::size_t index ) -> std::span< std::byte const > {
-               return bytes.subspan( index * size, size );
-             } );
+  template < std::size_t Size >
+  [[nodiscard]] constexpr auto records( std::span< std::byte const > bytes ) {
+    return std::views::iota( std::size_t { 0 }, bytes.size( ) / Size )
+         | std::views::transform( [ bytes ]( std::size_t index )
+                                    -> std::span< std::byte const, Size > {
+             return bytes.subspan( index * Size ).template first< Size >( );
+           } );
   }
 } // namespace dumper::utils

@@ -24,6 +24,17 @@ namespace dumper::sdk {
   template < utils::Plain Type, std::size_t Offset >
   struct Field { };
 
+  // A member of a structure that was copied as a part of a larger range. One
+  // that lies outside of the structure does not compile.
+  template < utils::Plain Type, std::size_t Offset, std::size_t Size >
+    requires ( Size != std::dynamic_extent && Offset + sizeof( Type ) <= Size )
+  [[nodiscard]] constexpr auto
+    load( std::span< std::byte const, Size > structure,
+          Field< Type, Offset > /*member*/ ) -> Type {
+    return utils::from_bytes< Type >(
+      structure.template subspan< Offset, sizeof( Type ) >( ) );
+  }
+
   // A copy of a foreign structure, or of its start.
   template < std::size_t Size >
   class Block {
@@ -42,11 +53,8 @@ namespace dumper::sdk {
     // A member that lies outside of the copy does not compile.
     template < utils::Plain Type, std::size_t Offset >
       requires ( Offset + sizeof( Type ) <= Size )
-    [[nodiscard]] auto get( Field< Type, Offset > /*member*/ ) const -> Type {
-      auto const bytes = std::span< std::byte const, Size > { bytes_ };
-
-      return utils::from_bytes< Type >(
-        bytes.template subspan< Offset, sizeof( Type ) >( ) );
+    [[nodiscard]] auto get( Field< Type, Offset > member ) const -> Type {
+      return load( std::span< std::byte const, Size > { bytes_ }, member );
     }
 
   private:
@@ -55,25 +63,23 @@ namespace dumper::sdk {
     std::array< std::byte, Size > bytes_ {};
   };
 
+  // One value, read by itself.
+  template < utils::Plain Type >
+  [[nodiscard]] auto read( Address address ) -> std::optional< Type > {
+    std::array< std::byte, sizeof( Type ) > bytes {};
+
+    if ( !read_memory( address, bytes ) ) {
+      return std::nullopt;
+    }
+
+    return utils::from_bytes< Type >( bytes );
+  }
+
   // One member, read by itself.
   template < utils::Plain Type, std::size_t Offset >
   [[nodiscard]] auto read( Address structure, Field< Type, Offset > /*member*/ )
     -> std::optional< Type > {
-    auto const block = Block< sizeof( Type ) >::at( structure + Offset );
-
-    if ( !block ) {
-      return std::nullopt;
-    }
-
-    return block->get( Field< Type, 0 > {} );
+    return read< Type >( structure + Offset );
   }
 
-  // A member of a structure that was copied as a part of a larger range. There
-  // is none when the bytes end before the member does.
-  template < utils::Plain Type, std::size_t Offset >
-  [[nodiscard]] constexpr auto load( std::span< std::byte const > structure,
-                                     Field< Type, Offset > /*member*/ )
-    -> std::optional< Type > {
-    return utils::load< Type >( structure, Offset );
-  }
 } // namespace dumper::sdk

@@ -78,10 +78,11 @@ namespace dumper {
       return;
     }
 
-    for ( auto const [ slot, bytes ] : std::views::zip(
-            std::views::iota( first ), utils::records( items, item::size ) ) ) {
-      auto const object = sdk::load( bytes, item::object ).value_or( 0 );
-      auto const flags  = sdk::load( bytes, item::flags ).value_or( 0 );
+    for ( auto const [ slot, bytes ] :
+          std::views::zip( std::views::iota( first ),
+                           utils::records< item::size >( items ) ) ) {
+      auto const object = sdk::load( bytes, item::object );
+      auto const flags  = sdk::load( bytes, item::flags );
 
       // A slot is empty after its object is gone, and the engine marks an
       // object before it destroys it.
@@ -123,7 +124,7 @@ namespace dumper {
     for ( sdk::Address place  = chunks->table; left > 0;
           place              += sizeof( sdk::Address ) ) {
       auto const length = std::min( left, layout::chunk_length );
-      auto const chunk  = sdk::read( place, sdk::Field< sdk::Address, 0 > {} );
+      auto const chunk  = sdk::read< sdk::Address >( place );
 
       read_chunk( chunk.value_or( 0 ), chunks->total - left,
                   std::span { items }.first( length * layout::item::size ),
