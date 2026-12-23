@@ -85,8 +85,17 @@ namespace dumper {
       return std::nullopt;
     }
 
-    auto const place  = identifier & ( ( 1U << pool::shift ) - 1U );
-    auto const start  = *block + ( pool::stride * place );
+    auto const place = identifier & ( ( 1U << pool::shift ) - 1U );
+    auto const start = *block + ( pool::stride * place );
+
+    // What the block has left from the place on. An entry that would go on
+    // behind it is no entry: there the memory is no longer the pool.
+    auto const room = pool::block_size - ( pool::stride * place );
+
+    if ( room < entry::text ) {
+      return std::nullopt;
+    }
+
     auto const header = sdk::read( start, entry::header );
 
     if ( !header ) {
@@ -95,13 +104,13 @@ namespace dumper {
 
     bool const        wide   = ( *header & entry::wide ) != 0;
     std::size_t const length = *header >> 1U;
+    std::size_t const size   = wide ? length * sizeof( char16_t ) : length;
 
-    if ( length > pool::longest ) {
+    if ( length > pool::longest || size > room - entry::text ) {
       return std::nullopt;
     }
 
-    std::vector< std::byte > text( wide ? length * sizeof( char16_t )
-                                        : length );
+    std::vector< std::byte > text( size );
 
     if ( !sdk::read_memory( start + entry::text, text ) ) {
       return std::nullopt;

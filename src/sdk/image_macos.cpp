@@ -60,24 +60,30 @@ namespace dumper::sdk {
       for ( std::uint32_t index = 0; index < header.ncmds; ++index ) {
         auto const command = utils::load< load_command >( bytes, offset );
 
-        if ( !command || command->cmdsize < sizeof( load_command ) ) {
+        // A command states its own size, and it is read from no more bytes
+        // than that: one that states too few is not the command it says it
+        // is, and what follows it belongs to the next one.
+        if ( !command || command->cmdsize < sizeof( load_command )
+             || command->cmdsize > bytes.size( ) - offset ) {
           break;
         }
+
+        auto const own = bytes.subspan( offset, command->cmdsize );
 
         switch ( command->cmd ) {
           case LC_SEGMENT_64 :
             if ( auto const segment
-                 = utils::load< segment_command_64 >( bytes, offset ) ) {
+                 = utils::load< segment_command_64 >( own, 0 ) ) {
               keep( found, *segment );
             }
 
             break;
           case LC_SYMTAB :
-            found.symbols = utils::load< symtab_command >( bytes, offset );
+            found.symbols = utils::load< symtab_command >( own, 0 );
 
             break;
           case LC_UUID :
-            found.uuid = utils::load< uuid_command >( bytes, offset );
+            found.uuid = utils::load< uuid_command >( own, 0 );
 
             break;
           default :
@@ -137,9 +143,12 @@ namespace dumper::sdk {
       return linkedit.bytes.subspan( start, size );
     }
 
+    // Whether the image has the symbol in one of its sections. A symbol for a
+    // debugger, one of another image, and one that names no section have no
+    // address in this image.
     auto is_defined( nlist_64 const &symbol ) -> bool {
       return ( symbol.n_type & N_STAB ) == 0
-          && ( symbol.n_type & N_TYPE ) == N_SECT;
+          && ( symbol.n_type & N_TYPE ) == N_SECT && symbol.n_sect != NO_SECT;
     }
 
     // Whether the name at the start of `strings` is the one wanted. A name ends
