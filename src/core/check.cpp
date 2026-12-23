@@ -39,9 +39,15 @@ namespace dumper {
       Address enumeration   = 0;
     };
 
-    auto refuse( DumpError error, std::string_view type = {} )
+    auto refuse( DumpError error ) -> std::unexpected< Refusal > {
+      return std::unexpected( Refusal { .reason = error } );
+    }
+
+    auto refuse( std::string_view path, Difference difference )
       -> std::unexpected< Refusal > {
-      return std::unexpected( Refusal { .error = error, .type = type } );
+      return std::unexpected( Refusal {
+        .reason = TypeMismatch { .path = path, .difference = difference },
+      } );
     }
 
     class Check {
@@ -200,12 +206,11 @@ namespace dumper {
           auto const read = told( type, known.path, &Types::structure );
 
           // A struct that is not there differs in all that it has.
-          auto const differs = read
-                               ? mismatch( *read, known )
-                               : std::optional { DumpError::properties_differ };
+          auto const differs = read ? mismatch( *read, known )
+                                    : std::optional { Difference::properties };
 
           if ( differs ) {
-            return refuse( *differs, known.path );
+            return refuse( known.path, *differs );
           }
         }
 
@@ -218,7 +223,7 @@ namespace dumper {
             = told( core_.function, known.path, &Types::function );
 
           if ( !read || !matches( *read, known ) || !is_code( read->native ) ) {
-            return refuse( DumpError::functions_differ, known.path );
+            return refuse( known.path, Difference::function );
           }
         }
 
@@ -231,7 +236,7 @@ namespace dumper {
             = told( core_.enumeration, known.path, &Types::enumeration );
 
           if ( !read || !matches( *read, known ) ) {
-            return refuse( DumpError::enumerations_differ, known.path );
+            return refuse( known.path, Difference::constants );
           }
         }
 

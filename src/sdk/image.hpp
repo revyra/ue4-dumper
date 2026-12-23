@@ -14,8 +14,8 @@ namespace dumper::sdk {
     // The name of its file, without the directories.
     std::string name;
 
-    // The identifier that its linker gave the build. Empty when it has none.
-    std::string uuid;
+    // The identifier that its linker gave the build, when it gave one.
+    std::optional< std::string > uuid;
 
     // What the loader added to each address of the file.
     std::uintptr_t slide = 0;

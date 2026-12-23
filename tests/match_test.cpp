@@ -19,7 +19,7 @@ namespace {
   namespace function = dumper::sdk::unreal::function;
   namespace property = dumper::sdk::unreal::property;
 
-  using dumper::DumpError;
+  using dumper::Difference;
   using dumper::Property;
 
   template < typename Row >
@@ -183,7 +183,7 @@ TEST_CASE(
 
   CHECK(
     dumper::mismatch( read, row< known::Struct >( known::structs, read.path ) )
-    == DumpError::properties_differ );
+    == Difference::properties );
 }
 
 TEST_CASE( "a property that is not what its row says differs as a property" ) {
@@ -216,7 +216,7 @@ TEST_CASE( "a property that is not what its row says differs as a property" ) {
 
   CHECK(
     dumper::mismatch( read, row< known::Struct >( known::structs, read.path ) )
-    == DumpError::properties_differ );
+    == Difference::properties );
 }
 
 TEST_CASE(
@@ -229,7 +229,7 @@ TEST_CASE(
 
   CHECK(
     dumper::mismatch( read, row< known::Struct >( known::structs, read.path ) )
-    == DumpError::properties_differ );
+    == Difference::properties );
 }
 
 TEST_CASE( "a container of another element differs in what it refers to" ) {
@@ -254,7 +254,7 @@ TEST_CASE( "a container of another element differs in what it refers to" ) {
 
   CHECK(
     dumper::mismatch( read, row< known::Struct >( known::structs, read.path ) )
-    == DumpError::targets_differ );
+    == Difference::targets );
 }
 
 TEST_CASE( "a property of another target differs in what it refers to" ) {
@@ -284,7 +284,7 @@ TEST_CASE( "a property of another target differs in what it refers to" ) {
 
   CHECK(
     dumper::mismatch( read, row< known::Struct >( known::classes, read.path ) )
-    == DumpError::targets_differ );
+    == Difference::targets );
 }
 
 TEST_CASE( "flags that do not have a byte each differ in their bits" ) {
@@ -304,7 +304,7 @@ TEST_CASE( "flags that do not have a byte each differ in their bits" ) {
 
   CHECK(
     dumper::mismatch( read, row< known::Struct >( known::structs, read.path ) )
-    == DumpError::bits_differ );
+    == Difference::bits );
 }
 
 TEST_CASE( "flags that do not share a byte bit by bit differ in their bits" ) {
@@ -329,7 +329,7 @@ TEST_CASE( "flags that do not share a byte bit by bit differ in their bits" ) {
 
   CHECK(
     dumper::mismatch( read, row< known::Struct >( known::classes, read.path ) )
-    == DumpError::bits_differ );
+    == Difference::bits );
 }
 
 TEST_CASE( "a function that is not what its row says does not match" ) {

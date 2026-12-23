@@ -7,6 +7,7 @@
 #include <string>
 #include <string_view>
 #include <unordered_map>
+#include <variant>
 #include <vector>
 
 // What the reflection of the engine says about its types, read out of the
@@ -146,30 +147,49 @@ namespace dumper {
     inheritance_differs,
     sizes_differ,
     defaults_differ,
-
-    // The engine says about a type that every game has what no game says: of
-    // the properties of a struct, of a function, of an enumeration, of the
-    // bits of a flag, or of what a property refers to.
-    properties_differ,
-    functions_differ,
-    enumerations_differ,
-    bits_differ,
-    targets_differ,
   };
 
-  // Why a dump was refused.
-  struct Refusal {
-    DumpError error = DumpError::objects_unreadable;
+  // What the engine says about a type that every game has and no game says:
+  // of the properties of a struct, of a function, of the constants of an
+  // enumeration, of the bits of a flag, or of what a property refers to.
+  enum class Difference : std::uint8_t {
+    properties,
+    function,
+    constants,
+    bits,
+    targets,
+  };
 
-    // The path of the type of every game that the engine reads otherwise.
-    // Empty when the dump was refused over no such type.
-    std::string_view type;
+  // A type of every game that the engine reads otherwise, by its path. The
+  // path is one of the tables of known types, which are there for as long as
+  // the library is.
+  struct TypeMismatch {
+    std::string_view path;
+    Difference       difference = Difference::properties;
+
+    friend auto operator== ( TypeMismatch const &, TypeMismatch const & )
+      -> bool = default;
+  };
+
+  // Why a dump was refused: over the engine as a whole, or over one type.
+  struct Refusal {
+    std::variant< DumpError, TypeMismatch > reason;
 
     friend auto operator== ( Refusal const &, Refusal const & ) -> bool
       = default;
 
-    friend auto operator== ( Refusal const &refusal, DumpError other ) -> bool {
-      return refusal.error == other;
+    friend auto operator== ( Refusal const &refusal, DumpError error ) -> bool {
+      return refusal.reason
+          == std::variant< DumpError, TypeMismatch > { error };
+    }
+
+    // Whether it was refused over a type that differs so, whichever type.
+    friend auto operator== ( Refusal const &refusal, Difference difference )
+      -> bool {
+      auto const *const mismatch
+        = std::get_if< TypeMismatch >( &refusal.reason );
+
+      return mismatch != nullptr && mismatch->difference == difference;
     }
   };
 
@@ -246,7 +266,9 @@ namespace dumper {
   // The program that a dump was taken from.
   struct Source {
     std::string_view name;
-    std::string_view uuid;
+
+    // The identifier of its build, when it has one.
+    std::optional< std::string_view > uuid;
   };
 
   // The dump as one JSON document. docs/readme.md describes it.

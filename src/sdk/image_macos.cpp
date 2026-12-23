@@ -255,10 +255,13 @@ namespace dumper::sdk {
       = reinterpret_cast< std::uintptr_t >( header ) - commands.text->vmaddr;
 
     return MainImage {
-      .name  = file_name( ),
-      .uuid  = commands.uuid ? text_of( commands.uuid->uuid ) : std::string {},
-      .slide = slide,
-      .code  = commands.text->vmaddr,
+      .name = file_name( ),
+      .uuid = commands.uuid.transform(
+        []( uuid_command const &command ) -> std::string {
+          return text_of( command.uuid );
+        } ),
+      .slide     = slide,
+      .code      = commands.text->vmaddr,
       .code_size = commands.text->vmsize,
       .symbols   = resolve(
         *entries,

@@ -257,7 +257,7 @@ namespace {
       report( "the layout was read from the build {}, and this one is {}; "
               "the check of the layout decides",
               dumper::sdk::unreal::build,
-              image->uuid.empty( ) ? "without a UUID" : image->uuid );
+              image->uuid.value_or( "without a UUID" ) );
     }
 
     if ( !wait_for( *running ) ) {

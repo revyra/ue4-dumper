@@ -19,6 +19,7 @@
 #include <string_view>
 #include <unordered_map>
 #include <utility>
+#include <variant>
 #include <vector>
 
 namespace dumper {
@@ -68,8 +69,7 @@ namespace dumper {
 
         if ( !counts ) {
           return std::unexpected( Refusal {
-            .error = DumpError::objects_unreadable,
-            .type  = {},
+            .reason = DumpError::objects_unreadable,
           } );
         }
 
@@ -232,44 +232,63 @@ namespace dumper {
     return Reader { engine }.run( );
   }
 
-  auto describe( Refusal const &refusal ) -> std::string {
-    switch ( refusal.error ) {
-      using enum DumpError;
+  namespace {
+    auto text_of( DumpError error ) -> std::string {
+      switch ( error ) {
+        using enum DumpError;
 
-      case objects_unreadable :
-        return "the array of objects cannot be read, or it is empty";
-      case class_of_classes_missing :
-        return "no object is its own class and is named Class";
-      case core_class_missing :
-        return "a class that every engine has is missing";
-      case inheritance_differs :
-        return "the first classes do not extend each other as they must";
-      case sizes_differ :
-        return "the first classes state other sizes than the layout has";
-      case defaults_differ :
-        return "no default object of Object has the flag of one";
-      case properties_differ :
-        return std::format( "{} is not there with the size and the properties "
-                            "that every game has",
-                            refusal.type );
-      case functions_differ :
-        return std::format( "{} is not there with the flags, the parameters, "
-                            "and the code in the program that every game has",
-                            refusal.type );
-      case enumerations_differ :
-        return std::format(
-          "{} is not there with the constants that every game has",
-          refusal.type );
-      case bits_differ :
-        return std::format( "the flags of {} are not in the bytes and bits "
-                            "that every game has them in",
-                            refusal.type );
-      case targets_differ :
-        return std::format(
-          "{} does not refer to what it refers to in every game",
-          refusal.type );
+        case objects_unreadable :
+          return "the array of objects cannot be read, or it is empty";
+        case class_of_classes_missing :
+          return "no object is its own class and is named Class";
+        case core_class_missing :
+          return "a class that every engine has is missing";
+        case inheritance_differs :
+          return "the first classes do not extend each other as they must";
+        case sizes_differ :
+          return "the first classes state other sizes than the layout has";
+        case defaults_differ :
+          return "no default object of Object has the flag of one";
+      }
+
+      std::unreachable( );
     }
 
-    std::unreachable( );
+    auto text_of( TypeMismatch const &mismatch ) -> std::string {
+      switch ( mismatch.difference ) {
+        using enum Difference;
+
+        case properties :
+          return std::format( "{} is not there with the size and the "
+                              "properties that every game has",
+                              mismatch.path );
+        case function :
+          return std::format( "{} is not there with the flags, the parameters, "
+                              "and the code in the program that every game has",
+                              mismatch.path );
+        case constants :
+          return std::format(
+            "{} is not there with the constants that every game has",
+            mismatch.path );
+        case bits :
+          return std::format( "the flags of {} are not in the bytes and bits "
+                              "that every game has them in",
+                              mismatch.path );
+        case targets :
+          return std::format(
+            "{} does not refer to what it refers to in every game",
+            mismatch.path );
+      }
+
+      std::unreachable( );
+    }
+  } // namespace
+
+  auto describe( Refusal const &refusal ) -> std::string {
+    return std::visit(
+      []( auto const &reason ) -> std::string {
+        return text_of( reason );
+      },
+      refusal.reason );
   }
 } // namespace dumper

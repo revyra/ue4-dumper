@@ -13,7 +13,7 @@ namespace dumper {
   // nothing otherwise.
   [[nodiscard]] auto mismatch( Struct const                     &read,
                                sdk::unreal::known::Struct const &expected )
-    -> std::optional< DumpError >;
+    -> std::optional< Difference >;
 
   [[nodiscard]] auto matches( Function const                     &read,
                               sdk::unreal::known::Function const &expected )

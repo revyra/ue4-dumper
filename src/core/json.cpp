@@ -161,7 +161,7 @@ namespace dumper {
     json.key( "name" );
     json.string( source.name );
     json.key( "uuid" );
-    path_or_null( json, source.uuid );
+    path_or_null( json, source.uuid.value_or( std::string_view {} ) );
     json.end_object( );
     json.key( "objects" );
     json.number( dump.objects );

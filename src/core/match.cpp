@@ -141,7 +141,7 @@ namespace dumper {
   } // namespace
 
   auto mismatch( Struct const &read, known::Struct const &expected )
-    -> std::optional< DumpError > {
+    -> std::optional< Difference > {
     auto const found = expected.exact
                        ? in_place( read.properties, expected.members )
                        : by_name( read.properties, expected.members );
@@ -149,15 +149,15 @@ namespace dumper {
     if ( !found || ( expected.size && read.size != *expected.size )
          || ( expected.alignment && read.alignment != *expected.alignment )
          || !std::ranges::equal( *found, expected.members, is_member ) ) {
-      return DumpError::properties_differ;
+      return Difference::properties;
     }
 
     if ( !std::ranges::equal( *found, expected.members, refers_alike ) ) {
-      return DumpError::targets_differ;
+      return Difference::targets;
     }
 
     if ( !keeps_flags( read, expected.flags ) ) {
-      return DumpError::bits_differ;
+      return Difference::bits;
     }
 
     return std::nullopt;

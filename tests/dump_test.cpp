@@ -13,12 +13,14 @@
 #include <string>
 #include <string_view>
 #include <utility>
+#include <variant>
 #include <vector>
 
 namespace {
   namespace unreal = dumper::sdk::unreal;
   namespace tail   = dumper::sdk::unreal::property::tail;
 
+  using dumper::Difference;
   using dumper::Dump;
   using dumper::DumpError;
   using dumper::fake::put;
@@ -100,6 +102,16 @@ namespace {
 
     return engine.world( ).add_struct( core.type, name, core.package,
                                        core.object, 0x30 );
+  }
+
+  // The path of the type that a dump was refused over.
+  auto type_of( dumper::Refusal const &refusal ) -> std::string_view {
+    auto const *const mismatch
+      = std::get_if< dumper::TypeMismatch >( &refusal.reason );
+
+    REQUIRE( mismatch != nullptr );
+
+    return mismatch->path;
   }
 
   // Where the class of a property keeps what the others do not have.
@@ -536,7 +548,7 @@ TEST_CASE( "an engine of another layout is refused" ) {
     put( core.vector, unreal::structure::properties_size, 16 );
 
     CHECK( dumper::dump( engine.roots( ) )
-           == std::unexpected( DumpError::properties_differ ) );
+           == std::unexpected( Difference::properties ) );
   }
 
   SUBCASE( "a property somewhere else" ) {
@@ -549,7 +561,7 @@ TEST_CASE( "an engine of another layout is refused" ) {
     put( second.value_or( 0 ), unreal::property::offset, 5 );
 
     CHECK( dumper::dump( engine.roots( ) )
-           == std::unexpected( DumpError::properties_differ ) );
+           == std::unexpected( Difference::properties ) );
   }
 }
 
@@ -571,35 +583,35 @@ TEST_CASE( "an engine that keeps a member somewhere else is refused" ) {
     put( core.vector, unreal::structure::alignment, 8 );
 
     CHECK( dumper::dump( engine.roots( ) )
-           == std::unexpected( DumpError::properties_differ ) );
+           == std::unexpected( Difference::properties ) );
   }
 
   SUBCASE( "the flags of a property" ) {
     put( core.entry_point, property::flags, property::flag::number );
 
     CHECK( dumper::dump( engine.roots( ) )
-           == std::unexpected( DumpError::functions_differ ) );
+           == std::unexpected( Difference::function ) );
   }
 
   SUBCASE( "the flags of a function" ) {
     put( core.event, function::flags, function::flag::native );
 
     CHECK( dumper::dump( engine.roots( ) )
-           == std::unexpected( DumpError::functions_differ ) );
+           == std::unexpected( Difference::function ) );
   }
 
   SUBCASE( "the size of the parameters of a function" ) {
     put( core.event, function::parameters_size, 8 );
 
     CHECK( dumper::dump( engine.roots( ) )
-           == std::unexpected( DumpError::functions_differ ) );
+           == std::unexpected( Difference::function ) );
   }
 
   SUBCASE( "the code of a function" ) {
     put( core.event, function::native, code + code_size );
 
     CHECK( dumper::dump( engine.roots( ) )
-           == std::unexpected( DumpError::functions_differ ) );
+           == std::unexpected( Difference::function ) );
   }
 
   SUBCASE( "the value of a constant" ) {
@@ -612,7 +624,7 @@ TEST_CASE( "an engine that keeps a member somewhere else is refused" ) {
          layout::constant::value, 7 );
 
     CHECK( dumper::dump( engine.roots( ) )
-           == std::unexpected( DumpError::enumerations_differ ) );
+           == std::unexpected( Difference::constants ) );
   }
 }
 
@@ -641,7 +653,7 @@ TEST_CASE( "an engine that keeps the bits of a flag elsewhere is refused" ) {
   }
 
   CHECK( dumper::dump( engine.roots( ) )
-         == std::unexpected( DumpError::bits_differ ) );
+         == std::unexpected( Difference::bits ) );
 }
 
 TEST_CASE( "a refusal names the type that the engine reads otherwise" ) {
@@ -653,7 +665,7 @@ TEST_CASE( "a refusal names the type that the engine reads otherwise" ) {
     auto const read = dumper::dump( engine.roots( ) );
 
     REQUIRE_FALSE( read.has_value( ) );
-    CHECK( read.error( ).type == "/Script/CoreUObject.Vector" );
+    CHECK( type_of( read.error( ) ) == "/Script/CoreUObject.Vector" );
     CHECK( dumper::describe( read.error( ) )
            == "/Script/CoreUObject.Vector is not there with the size and the "
               "properties that every game has" );
@@ -666,8 +678,8 @@ TEST_CASE( "a refusal names the type that the engine reads otherwise" ) {
     auto const read = dumper::dump( engine.roots( ) );
 
     REQUIRE_FALSE( read.has_value( ) );
-    CHECK( read.error( ) == DumpError::properties_differ );
-    CHECK( read.error( ).type == "/Script/Engine.Actor" );
+    CHECK( read.error( ) == Difference::properties );
+    CHECK( type_of( read.error( ) ) == "/Script/Engine.Actor" );
   }
 
   SUBCASE( "a function" ) {
@@ -676,7 +688,7 @@ TEST_CASE( "a refusal names the type that the engine reads otherwise" ) {
     auto const read = dumper::dump( engine.roots( ) );
 
     REQUIRE_FALSE( read.has_value( ) );
-    CHECK( read.error( ).type
+    CHECK( type_of( read.error( ) )
            == "/Script/CoreUObject.Object.ExecuteUbergraph" );
   }
 
@@ -686,8 +698,8 @@ TEST_CASE( "a refusal names the type that the engine reads otherwise" ) {
     auto const read = dumper::dump( engine.roots( ) );
 
     REQUIRE_FALSE( read.has_value( ) );
-    CHECK( read.error( ) == DumpError::enumerations_differ );
-    CHECK( read.error( ).type == "/Script/CoreUObject.EAxis" );
+    CHECK( read.error( ) == Difference::constants );
+    CHECK( type_of( read.error( ) ) == "/Script/CoreUObject.EAxis" );
   }
 }
 
@@ -709,7 +721,7 @@ TEST_CASE( "an engine that keeps what a type refers to elsewhere is refused" ) {
   }
 
   CHECK( dumper::dump( engine.roots( ) )
-         == std::unexpected( DumpError::targets_differ ) );
+         == std::unexpected( Difference::targets ) );
 }
 
 TEST_CASE( "an engine that was never read is given up after a few tries" ) {
