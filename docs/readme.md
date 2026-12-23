@@ -11,21 +11,21 @@ DYLD_INSERT_LIBRARIES=build/release/lib/libdumper.dylib <program>
 A program that is signed with the hardened runtime, or that System Integrity Protection covers, ignores the variable. The library takes no setting. It reports to the standard error of the program and writes `dumper-<program>.json` into the directory that the process has for temporary files:
 
 1. It finds `GUObjectArray`, the pool of names, and `GIsRunning` by their names in the symbol table of the program, so the program must not be stripped.
-2. It waits until the engine sets `GIsRunning`, which is when the classes of the program are all there.
-3. It checks the layout in `src/sdk/unreal.hpp` against the first classes of the engine: `Class` is its own class, the first classes extend each other and state the sizes that the layout has, and `Vector` has three numbers. A process that differs is refused, with the reason.
-4. It reads every object, and dumps each class, struct, function, and enumeration.
-5. It reads again every ten seconds and writes the file anew when that brought a type that is new or has changed. The engine goes on loading types long after its startup and lets them go again, so the file keeps every type that a dump has shown, each as it was read last.
+2. It waits until the engine sets `GIsRunning`, which is when the classes of the program are all there. After five minutes without it, it says so and goes on waiting.
+3. It checks the layout in `src/sdk/unreal.hpp` against types that every game of the engine has, one for each member that it writes out of a type: `Class` is its own class, the first classes extend each other and state the sizes that the layout has, `Default__Object` has the flag of a default object, `Vector` is three numbers, `ExecuteUbergraph` is an event with one integer and code in the program, `EAxis` starts with its four constants, the flags of `ARFilter` have a byte each while those of `Actor` share bytes, and `ARFilter` and `Actor` name the types that their properties refer to. A process that lacks one of these or differs in three dumps in a row, before any dump was read, is refused with the reason.
+4. It reads every object, keeps those that describe a type, and dumps each class, struct, function, and enumeration.
+5. It reads again every ten seconds and writes the file anew when that brought a type that is new or has changed. The engine goes on loading types long after its startup and lets them go again, so the file keeps every type that a dump has shown, each as it was read last. Of the types of one dump that share a path, the first one counts.
 
 The library reads while the engine runs and never calls into it. Each read is a copy that the system makes, so a pointer that leads nowhere costs one object and no crash. An object is also left out when it is not in the slot that names it, when the collector of the engine has its mark on it, and when the engine replaced it while it was read. The file counts all of these as `unreadable`; when the number is large, the dump met a collection and is worth taking again. The dump is therefore not one instant of the engine. Its thread waits for nothing at the end of the process: a program that ends during a dump keeps the file of the dump before.
 
-The layout in `src/sdk/unreal.hpp` is that of one build, read from its code; the header names the build and the functions. Another build needs its own reading.
+The layout in `src/sdk/unreal.hpp` is that of one build, read from its code; the header names the build and, beside each member, the function that shows it. Another build needs its own reading, and the library says so when the UUID of the program is another.
 
 ## Output
 
 | Member | Holds |
 |---|---|
 | `image` | The `name` of the program and the `uuid` of its build |
-| `objects`, `unreadable` | How many objects the last dump read, and how many objects or types it gave up |
+| `objects`, `unreadable` | How many objects the dump that last changed the file read, and how many objects or types it gave up |
 | `classes`, `structs` | `path`, `super`, `size`, `alignment`, `properties` |
 | `functions` | `path`, `flags`, `native`, `parameters_size`, `parameters` |
 | `enums` | `path`, and `constants` with `name` and `value` |
