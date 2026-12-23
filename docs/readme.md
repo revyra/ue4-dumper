@@ -2,9 +2,7 @@
 
 A reflection dumper for Unreal Engine 4.26. It is a C++23 library that the loader of macOS inserts into a running game. From inside the process it reads the reflection of the engine and writes every class, struct, function, and enumeration to one JSON file.
 
-Tested on Wuthering Waves 4.0, macOS arm64. Four minutes into a session the file holds 5,761 classes, 4,250 structs, 23,536 functions, and 2,100 enumerations, taken from 293,709 objects, and one pass over the engine takes 0.3 to 3 seconds.
-
-The project is a study of how the engine lays out its reflection in a shipped program. See the [disclaimer](#disclaimer).
+Tested on Wuthering Waves 4.0, macOS arm64. Four minutes into a session the file holds 5,761 classes, 4,250 structs, 23,536 functions, and 2,100 enumerations, taken from 293,709 objects, and one pass over the engine takes 0.3 to 3 seconds. The project is a study of how the engine lays out its reflection in a shipped program; see the [disclaimer](#disclaimer).
 
 ## Output
 
@@ -76,3 +74,7 @@ What a system alone can answer is in three sources of `src/sdk/`: `image_macos.c
 ## Disclaimer
 
 The project exists to study the reflection of Unreal Engine. Inside the process it only reads memory: it changes nothing there and calls nothing, and it holds no code and no asset of any game. It is not affiliated with Epic Games or Kuro Games, and neither endorses it; Unreal Engine and Wuthering Waves are trademarks of their owners. The terms of a program may forbid loading code into it, so use the library only with software that you are allowed to analyze.
+
+## License
+
+The project is free software under the GNU Affero General Public License, version 3 or, at your option, any later version (`AGPL-3.0-or-later`). The text is in [`license`](../license). It comes without any warranty.
