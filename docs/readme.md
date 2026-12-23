@@ -14,8 +14,9 @@ A program that is signed with the hardened runtime, or that System Integrity Pro
 2. It waits until the engine sets `GIsRunning`, which is when the classes of the program are all there.
 3. It checks the layout in `src/sdk/unreal.hpp` against the first classes of the engine: `Class` is its own class, the first classes extend each other and state the sizes that the layout has, and `Vector` has three numbers. A process that differs is refused, with the reason.
 4. It reads every object, and dumps each class, struct, function, and enumeration.
+5. It reads again every ten seconds, and writes the file anew when the engine has other types than the file says: the engine goes on loading them long after its startup.
 
-The library reads while the engine runs and never calls into it. Each read is a copy that the system makes, so a pointer that leads nowhere costs one object and no crash. An object is also left out when it is not in the slot that names it, when the collector of the engine has its mark on it, and when the engine replaced it while it was read. The file counts all of these as `unreadable`; when the number is large, the dump met a collection and is worth taking again. The dump is therefore not one instant of the engine. Its thread waits for nothing at the end of the process: a program that ends during the dump leaves no file.
+The library reads while the engine runs and never calls into it. Each read is a copy that the system makes, so a pointer that leads nowhere costs one object and no crash. An object is also left out when it is not in the slot that names it, when the collector of the engine has its mark on it, and when the engine replaced it while it was read. The file counts all of these as `unreadable`; when the number is large, the dump met a collection and is worth taking again. The dump is therefore not one instant of the engine. Its thread waits for nothing at the end of the process: a program that ends during a dump keeps the file of the dump before.
 
 The layout in `src/sdk/unreal.hpp` is that of one build, read from its code; the header names the build and the functions. Another build needs its own reading.
 

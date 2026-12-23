@@ -6,6 +6,7 @@
 
 #include <array>
 #include <chrono>
+#include <cstddef>
 #include <cstdint>
 #include <exception>
 #include <filesystem>
@@ -88,6 +89,67 @@ namespace {
     return place;
   }
 
+  // How many types of each kind a dump has.
+  using Counts = std::array< std::size_t, 4 >;
+
+  auto counts_of( dumper::Dump const &dump ) -> Counts {
+    return {
+      dump.classes.size( ),
+      dump.structs.size( ),
+      dump.functions.size( ),
+      dump.enums.size( ),
+    };
+  }
+
+  // Dumps, and dumps again whenever the engine has other types than the file
+  // says: the engine goes on loading them long after its startup. Returns when
+  // the engine can no longer be read, or the file not be written.
+  auto watch( dumper::Engine const &engine, sdk::MainImage const &image )
+    -> void {
+    using std::chrono::steady_clock;
+
+    constexpr std::chrono::seconds pause { 10 };
+
+    std::optional< Counts > written;
+
+    while ( true ) {
+      auto const started = steady_clock::now( );
+      auto const read    = dumper::dump( engine );
+
+      if ( !read ) {
+        report( "this is not the engine that the layout describes: {}",
+                dumper::describe( read.error( ) ) );
+
+        return;
+      }
+
+      if ( counts_of( *read ) != written ) {
+        auto const place = save(
+          dumper::to_json( *read, { .name = image.name, .uuid = image.uuid } ),
+          image.name );
+
+        if ( !place ) {
+          report( "the dump could not be written to the temporary directory" );
+
+          return;
+        }
+
+        report(
+          "{} classes, {} structs, {} functions, and {} enums of {} objects "
+          "are in {}; {} objects could not be read; it took {}",
+          read->classes.size( ), read->structs.size( ), read->functions.size( ),
+          read->enums.size( ), read->objects, place->string( ),
+          read->unreadable,
+          std::chrono::duration_cast< std::chrono::milliseconds >(
+            steady_clock::now( ) - started ) );
+
+        written = counts_of( *read );
+      }
+
+      std::this_thread::sleep_for( pause );
+    }
+  }
+
   auto run( ) -> void {
     static constexpr std::array wanted {
       symbols::objects,
@@ -122,31 +184,8 @@ namespace {
       return;
     }
 
-    auto const read = dumper::dump(
-      { .objects = *objects, .names = *names, .slide = image->slide } );
-
-    if ( !read ) {
-      report( "this is not the engine that the layout describes: {}",
-              dumper::describe( read.error( ) ) );
-
-      return;
-    }
-
-    auto const place = save(
-      dumper::to_json( *read, { .name = image->name, .uuid = image->uuid } ),
-      image->name );
-
-    if ( !place ) {
-      report( "the dump could not be written to the temporary directory" );
-
-      return;
-    }
-
-    report( "{} classes, {} structs, {} functions, and {} enums of {} objects "
-            "are in {}; {} objects could not be read",
-            read->classes.size( ), read->structs.size( ),
-            read->functions.size( ), read->enums.size( ), read->objects,
-            place->string( ), read->unreadable );
+    watch( { .objects = *objects, .names = *names, .slide = image->slide },
+           *image );
   }
 
   // Nothing may unwind into the program that the library is in. What reports a
