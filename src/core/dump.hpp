@@ -6,6 +6,7 @@
 #include <optional>
 #include <string>
 #include <string_view>
+#include <unordered_map>
 #include <vector>
 
 // What the reflection of the engine says about its types, read out of the
@@ -76,6 +77,8 @@ namespace dumper {
     std::int32_t alignment = 0;
 
     std::vector< Property > properties;
+
+    friend auto operator== ( Struct const &, Struct const & ) -> bool = default;
   };
 
   struct Function {
@@ -92,16 +95,24 @@ namespace dumper {
     // The parameters and the result, each with the flag of one. A function
     // that a script defines has its local variables behind them, without it.
     std::vector< Property > parameters;
+
+    friend auto operator== ( Function const &, Function const & ) -> bool
+      = default;
   };
 
   struct Constant {
     std::string  name;
     std::int64_t value = 0;
+
+    friend auto operator== ( Constant const &, Constant const & ) -> bool
+      = default;
   };
 
   struct Enum {
     std::string             path;
     std::vector< Constant > constants;
+
+    friend auto operator== ( Enum const &, Enum const & ) -> bool = default;
   };
 
   struct Dump {
@@ -136,6 +147,33 @@ namespace dumper {
 
   // Says in a sentence what the layout of the engine differed in.
   [[nodiscard]] auto describe( DumpError error ) -> std::string_view;
+
+  // Every type that the dumps of one program have shown. The engine loads
+  // types as it needs them and lets them go again, so a dump has only those of
+  // its moment, and the archive keeps what the dumps had between them.
+  class Archive {
+  public:
+    // Takes the types of a dump in: a type that the archive has is replaced by
+    // what the dump says about it now, and one that the dump lacks stays. Says
+    // how many types are new or other than before.
+    auto add( Dump fresh ) -> std::size_t;
+
+    // The types in the order in which they first came. The numbers of objects
+    // are those of the dump that was added last.
+    [[nodiscard]] auto types( ) const -> Dump const & {
+      return all_;
+    }
+
+  private:
+    // Where in its list the type of a path is.
+    using Index = std::unordered_map< std::string, std::size_t >;
+
+    Dump  all_;
+    Index classes_;
+    Index structs_;
+    Index functions_;
+    Index enums_;
+  };
 
   // The program that a dump was taken from.
   struct Source {

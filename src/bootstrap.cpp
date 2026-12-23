@@ -89,26 +89,15 @@ namespace {
     return place;
   }
 
-  // How many types of each kind a dump has.
-  using Counts = std::array< std::size_t, 4 >;
-
-  auto counts_of( dumper::Dump const &dump ) -> Counts {
-    return {
-      dump.classes.size( ),
-      dump.structs.size( ),
-      dump.functions.size( ),
-      dump.enums.size( ),
-    };
-  }
-
   using Clock = std::chrono::steady_clock;
 
-  // Writes a dump that was started at `started`, and reports it. False when
-  // the file could not be written.
-  auto write( dumper::Dump const &dump, sdk::MainImage const &image,
-              Clock::time_point started ) -> bool {
+  // Writes the types that the dumps have shown so far, and reports it.
+  // `changed` of them came with the dump that was started at `started`. False
+  // when the file could not be written.
+  auto write( dumper::Dump const &types, sdk::MainImage const &image,
+              std::size_t changed, Clock::time_point started ) -> bool {
     auto const place = save(
-      dumper::to_json( dump, { .name = image.name, .uuid = image.uuid } ),
+      dumper::to_json( types, { .name = image.name, .uuid = image.uuid } ),
       image.name );
 
     if ( !place ) {
@@ -117,32 +106,36 @@ namespace {
       return false;
     }
 
-    report( "{} classes, {} structs, {} functions, and {} enums of {} objects "
-            "are in {}; {} objects could not be read; it took {}",
-            dump.classes.size( ), dump.structs.size( ), dump.functions.size( ),
-            dump.enums.size( ), dump.objects, place->string( ), dump.unreadable,
+    report( "{} classes, {} structs, {} functions, and {} enums are in {}; {} "
+            "of them are new or changed, from {} objects, of which {} could "
+            "not be read; it took {}",
+            types.classes.size( ), types.structs.size( ),
+            types.functions.size( ), types.enums.size( ), place->string( ),
+            changed, types.objects, types.unreadable,
             std::chrono::duration_cast< std::chrono::milliseconds >(
               Clock::now( ) - started ) );
 
     return true;
   }
 
-  // Dumps, and dumps again whenever the engine has other types than the file
-  // says: the engine goes on loading them long after its startup. Returns when
-  // the first dump finds another engine than the layout describes, or when the
-  // file cannot be written.
+  // Dumps every ten seconds, keeps every type that a dump has shown, and
+  // writes the file anew when a dump brought one that is new or has changed:
+  // the engine goes on loading types long after its startup, and lets them go
+  // again. Returns when the first dump finds another engine than the layout
+  // describes, or when the file cannot be written.
   auto watch( dumper::Engine const &engine, sdk::MainImage const &image )
     -> void {
     constexpr std::chrono::seconds pause { 10 };
 
-    std::optional< Counts > written;
-    bool                    answers = true;
+    dumper::Archive archive;
+    bool            known   = false;
+    bool            answers = true;
 
     while ( true ) {
       auto const started = Clock::now( );
-      auto const read    = dumper::dump( engine );
+      auto       read    = dumper::dump( engine );
 
-      if ( !read && !written ) {
+      if ( !read && !known ) {
         report( "this is not the engine that the layout describes: {}",
                 dumper::describe( read.error( ) ) );
 
@@ -159,13 +152,15 @@ namespace {
       }
 
       answers = read.has_value( );
+      known   = known || answers;
 
-      if ( read && counts_of( *read ) != written ) {
-        if ( !write( *read, image, started ) ) {
+      if ( read ) {
+        auto const changed = archive.add( std::move( *read ) );
+
+        if ( changed > 0
+             && !write( archive.types( ), image, changed, started ) ) {
           return;
         }
-
-        written = counts_of( *read );
       }
 
       std::this_thread::sleep_for( pause );

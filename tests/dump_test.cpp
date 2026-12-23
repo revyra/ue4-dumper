@@ -73,6 +73,17 @@ namespace {
     return std::ranges::contains( items, path, &Type::path );
   }
 
+  // A type as a dump describes it, with nothing in it.
+  auto plain( std::string_view path, std::int32_t size ) -> dumper::Struct {
+    return {
+      .path       = std::string { path },
+      .super      = {},
+      .size       = size,
+      .alignment  = 8,
+      .properties = {},
+    };
+  }
+
   // A class of the first package that extends Object and adds nothing.
   auto add_class( Engine &engine, std::string_view name ) -> Address {
     auto const core = engine.core( );
@@ -460,6 +471,52 @@ TEST_CASE( "an engine of another layout is refused" ) {
     CHECK( dumper::dump( engine.roots( ) )
            == std::unexpected( DumpError::properties_differ ) );
   }
+}
+
+TEST_CASE( "an archive counts the types that are new or have changed" ) {
+  Dump first;
+  Dump second;
+
+  first.classes = { plain( "/A.One", 8 ), plain( "/A.Two", 16 ) };
+
+  // The second dump lost a class, found one, and reads another differently.
+  second.classes = { plain( "/A.Three", 24 ), plain( "/A.One", 32 ) };
+  second.enums.push_back( { .path = "/A.Mood", .constants = {} } );
+
+  dumper::Archive archive;
+
+  CHECK( archive.add( first ) == 2 );
+  CHECK( archive.add( first ) == 0 );
+  CHECK( archive.add( second ) == 3 );
+  CHECK( archive.add( second ) == 0 );
+}
+
+TEST_CASE( "an archive keeps what its dumps had between them" ) {
+  Dump first;
+  Dump second;
+
+  first.objects    = 20;
+  first.unreadable = 3;
+  first.classes    = { plain( "/A.One", 8 ), plain( "/A.Two", 16 ) };
+
+  second.objects = 5;
+  second.classes = { plain( "/A.Three", 24 ), plain( "/A.One", 32 ) };
+
+  dumper::Archive archive;
+
+  archive.add( first );
+  archive.add( second );
+
+  // Each type is where it first came, and as it was read last.
+  std::vector const expected {
+    plain( "/A.One", 32 ),
+    plain( "/A.Two", 16 ),
+    plain( "/A.Three", 24 ),
+  };
+
+  CHECK( archive.types( ).classes == expected );
+  CHECK( archive.types( ).objects == 5 );
+  CHECK( archive.types( ).unreadable == 0 );
 }
 
 TEST_CASE( "a dump is one JSON document" ) {

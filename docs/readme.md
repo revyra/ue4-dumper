@@ -14,7 +14,7 @@ A program that is signed with the hardened runtime, or that System Integrity Pro
 2. It waits until the engine sets `GIsRunning`, which is when the classes of the program are all there.
 3. It checks the layout in `src/sdk/unreal.hpp` against the first classes of the engine: `Class` is its own class, the first classes extend each other and state the sizes that the layout has, and `Vector` has three numbers. A process that differs is refused, with the reason.
 4. It reads every object, and dumps each class, struct, function, and enumeration.
-5. It reads again every ten seconds, and writes the file anew when the engine has other types than the file says: the engine goes on loading them long after its startup.
+5. It reads again every ten seconds and writes the file anew when that brought a type that is new or has changed. The engine goes on loading types long after its startup and lets them go again, so the file keeps every type that a dump has shown, each as it was read last.
 
 The library reads while the engine runs and never calls into it. Each read is a copy that the system makes, so a pointer that leads nowhere costs one object and no crash. An object is also left out when it is not in the slot that names it, when the collector of the engine has its mark on it, and when the engine replaced it while it was read. The file counts all of these as `unreadable`; when the number is large, the dump met a collection and is worth taking again. The dump is therefore not one instant of the engine. Its thread waits for nothing at the end of the process: a program that ends during a dump keeps the file of the dump before.
 
@@ -25,7 +25,7 @@ The layout in `src/sdk/unreal.hpp` is that of one build, read from its code; the
 | Member | Holds |
 |---|---|
 | `image` | The `name` of the program and the `uuid` of its build |
-| `objects`, `unreadable` | How many objects were read, and how many objects or types were given up |
+| `objects`, `unreadable` | How many objects the last dump read, and how many objects or types it gave up |
 | `classes`, `structs` | `path`, `super`, `size`, `alignment`, `properties` |
 | `functions` | `path`, `flags`, `native`, `parameters_size`, `parameters` |
 | `enums` | `path`, and `constants` with `name` and `value` |
