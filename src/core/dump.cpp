@@ -48,6 +48,9 @@ namespace dumper {
       unreal::Name name {};
       Address      outer = 0;
 
+      // The number of the slot of the array that the object says it is in.
+      std::int32_t index = 0;
+
       // Whether it holds the default values of its class. Such an object is of
       // the class that it stands for, so the default object of the class of
       // functions looks like a function and is none.
@@ -71,6 +74,7 @@ namespace dumper {
         .type       = block->get( unreal::object::type ),
         .name       = block->get( unreal::object::name ),
         .outer      = block->get( unreal::object::outer ),
+        .index      = block->get( unreal::object::index ),
         .is_default = ( flags & unreal::object::class_default ) != 0,
       };
     }
@@ -82,9 +86,31 @@ namespace dumper {
       std::size_t           unreadable = 0;
     };
 
-    // Adds the objects that the items of one chunk point to.
-    auto read_chunk( Address chunk, std::size_t length, Snapshot &snapshot )
-      -> void {
+    // The object that a slot of the array names. There is none when the
+    // collector has its mark on the object, because it may be about to destroy
+    // it; when the object is not there; and when it says that it is in another
+    // slot, because then it is not the object that this slot named.
+    auto read_slot( std::size_t slot, Address object, std::uint32_t flags )
+      -> std::optional< Object > {
+      namespace item = unreal::object_array::item;
+
+      if ( ( flags & item::unreachable ) != 0 ) {
+        return std::nullopt;
+      }
+
+      auto const read = read_object( object );
+
+      if ( !read || !std::cmp_equal( read->index, slot ) ) {
+        return std::nullopt;
+      }
+
+      return read;
+    }
+
+    // Adds the objects that the items of one chunk point to. `first` is the
+    // number of the slot that the chunk starts with.
+    auto read_chunk( Address chunk, std::size_t first, std::size_t length,
+                     Snapshot &snapshot ) -> void {
       namespace item = unreal::object_array::item;
 
       std::vector< std::byte > items( length * item::size );
@@ -95,7 +121,9 @@ namespace dumper {
         return;
       }
 
-      for ( auto const bytes : utils::records( items, item::size ) ) {
+      for ( auto const [ slot, bytes ] :
+            std::views::zip( std::views::iota( first ),
+                             utils::records( items, item::size ) ) ) {
         auto const object = sdk::load( bytes, item::object ).value_or( 0 );
         auto const flags  = sdk::load( bytes, item::flags ).value_or( 0 );
 
@@ -105,7 +133,7 @@ namespace dumper {
           continue;
         }
 
-        if ( auto const read = read_object( object ) ) {
+        if ( auto const read = read_slot( slot, object, flags ) ) {
           snapshot.objects.push_back( *read );
         } else {
           ++snapshot.unreadable;
@@ -116,7 +144,7 @@ namespace dumper {
     auto read_objects( Address array ) -> std::optional< Snapshot > {
       namespace layout = unreal::object_array;
 
-      auto const head = sdk::Block< layout::size >::at( array );
+      auto const head = sdk::Block< layout::extent >::at( array );
 
       if ( !head ) {
         return std::nullopt;
@@ -129,16 +157,17 @@ namespace dumper {
         return std::nullopt;
       }
 
-      Snapshot snapshot;
-      auto     left = static_cast< std::size_t >( count );
+      Snapshot   snapshot;
+      auto const total = static_cast< std::size_t >( count );
+      auto       left  = total;
 
-      snapshot.objects.reserve( left );
+      snapshot.objects.reserve( total );
 
-      for ( Address slot = table; left > 0; slot += sizeof( Address ) ) {
+      for ( Address place = table; left > 0; place += sizeof( Address ) ) {
         auto const length = std::min( left, layout::chunk_length );
-        auto const chunk  = sdk::read( slot, sdk::Field< Address, 0 > {} );
+        auto const chunk  = sdk::read( place, sdk::Field< Address, 0 > {} );
 
-        read_chunk( chunk.value_or( 0 ), length, snapshot );
+        read_chunk( chunk.value_or( 0 ), total - left, length, snapshot );
 
         left -= length;
       }
@@ -569,7 +598,7 @@ namespace dumper {
       auto enumeration( Object const &object ) -> std::optional< Enum > {
         namespace layout = unreal::enumeration;
 
-        auto const block = sdk::Block< layout::size >::at( object.address );
+        auto const block = sdk::Block< layout::extent >::at( object.address );
         auto       own   = path( object.address );
 
         if ( !block || own.empty( ) ) {
@@ -682,7 +711,7 @@ namespace dumper {
           return true;
         }
 
-        auto const block = sdk::Block< layout::size >::at( tail );
+        auto const block = sdk::Block< layout::extent >::at( tail );
 
         if ( !block ) {
           return false;
@@ -711,10 +740,12 @@ namespace dumper {
 
             return nest( property, first, depth );
           case Extra::bit :
-            property.bit = Bit {
-              .byte = block->get( layout::byte_offset ),
-              .mask = block->get( layout::byte_mask ),
-            };
+            if ( block->get( layout::field_mask ) != layout::whole_byte ) {
+              property.bit = Bit {
+                .byte = block->get( layout::byte_offset ),
+                .mask = block->get( layout::byte_mask ),
+              };
+            }
 
             return true;
           case Extra::none :

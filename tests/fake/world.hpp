@@ -41,7 +41,7 @@ namespace dumper::fake {
 
     // The two globals of an engine: the head of the array of objects, and the
     // pool of names.
-    using Objects = std::span< std::byte, sdk::unreal::object_array::size >;
+    using Objects = std::span< std::byte, sdk::unreal::object_array::extent >;
     using Names   = std::span< std::byte, names_size >;
 
     // The classes that every engine starts with, and the struct Vector.
@@ -95,8 +95,9 @@ namespace dumper::fake {
     auto add_enum( std::string_view name, Address outer,
                    std::span< Constant const > constants ) -> Address;
 
-    // Marks an object as the engine marks one that it is about to destroy.
-    auto kill( Address object ) const -> void;
+    // Sets the flags of the item that names the object, as the engine does
+    // when it gives an object up.
+    auto mark( Address object, std::uint32_t flags ) const -> void;
 
   private:
     auto allocate( std::size_t size ) -> Address;

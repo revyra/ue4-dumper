@@ -59,12 +59,27 @@ namespace dumper {
     return std::format( "{}_{}", known->second, name.number - 1 );
   }
 
-  auto Names::decode( std::uint32_t identifier ) const
+  auto Names::has_block( std::uint32_t block ) -> bool {
+    // The pool grows, so a block behind the last one seen is asked for again.
+    if ( block > last_block_ ) {
+      last_block_
+        = sdk::read( pool_, pool::current_block ).value_or( last_block_ );
+    }
+
+    return block <= last_block_;
+  }
+
+  auto Names::decode( std::uint32_t identifier )
     -> std::optional< std::string > {
-    auto const block = sdk::read(
-      pool_ + pool::blocks
-        + ( sizeof( sdk::Address ) * ( identifier >> pool::shift ) ),
-      sdk::Field< sdk::Address, 0 > {} );
+    auto const number = identifier >> pool::shift;
+
+    if ( !has_block( number ) ) {
+      return std::nullopt;
+    }
+
+    auto const block
+      = sdk::read( pool_ + pool::blocks + ( sizeof( sdk::Address ) * number ),
+                   sdk::Field< sdk::Address, 0 > {} );
 
     if ( !block || *block == 0 ) {
       return std::nullopt;

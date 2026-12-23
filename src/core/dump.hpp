@@ -23,7 +23,8 @@ namespace dumper {
     std::uintptr_t slide = 0;
   };
 
-  // The bits of a flag in the byte that holds it.
+  // Where a flag of a bit field is: the byte, counted from the offset of the
+  // property, and the bit in it.
   struct Bit {
     std::uint8_t byte = 0;
     std::uint8_t mask = 0;
@@ -52,7 +53,8 @@ namespace dumper {
     // The path of the class that a property of classes is limited to.
     std::string meta;
 
-    // Of a flag only.
+    // Of a flag that shares its byte with others. A flag without it has its
+    // bytes to itself, as a bool does.
     std::optional< Bit > bit;
 
     // The element of a container, the key and the value of a map, or the
@@ -109,7 +111,8 @@ namespace dumper {
     std::vector< Enum >     enums;
 
     // How many objects were read, and how many were given up: those that the
-    // array names and that are not there, those whose class cannot be told,
+    // array names and that are not there or not in their slot, those that the
+    // collector had its mark on, those whose class cannot be told,
     // and the types that could not be read to their end or that changed while
     // they were read. The engine runs while it is read.
     std::size_t objects    = 0;

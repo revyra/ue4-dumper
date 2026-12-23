@@ -82,8 +82,7 @@ namespace dumper::fake {
       = add_struct( core_.type, "Function", core_.package, core_.structure,
                     std::int32_t { unreal::function::size } );
     core_.enumeration
-      = add_struct( core_.type, "Enum", core_.package, core_.field,
-                    std::int32_t { unreal::enumeration::size } );
+      = add_struct( core_.type, "Enum", core_.package, core_.field, 0x68 );
 
     put(
       core_.package, unreal::object::type,
@@ -123,6 +122,7 @@ namespace dumper::fake {
                           std::size_t size ) -> Address {
     auto const object = allocate( std::max( size, unreal::object::size ) );
 
+    put( object, unreal::object::index, count_ );
     put( object, unreal::object::type, type );
     put( object, unreal::object::name, name );
     put( object, unreal::object::outer, outer );
@@ -167,7 +167,7 @@ namespace dumper::fake {
     -> Address {
     namespace layout = unreal::property;
 
-    auto const made = allocate( layout::size + layout::tail::size );
+    auto const made = allocate( layout::size + layout::tail::extent );
 
     put( made, layout::type, property_class( type ) );
     put( made, layout::name, this->name( name ) );
@@ -204,7 +204,7 @@ namespace dumper::fake {
     namespace layout = unreal::enumeration;
 
     auto const made = add_object( core_.enumeration, this->name( name ), outer,
-                                  layout::size );
+                                  layout::extent );
     auto const list = allocate( constants.size( ) * layout::constant::size );
     auto       slot = list;
 
@@ -222,7 +222,7 @@ namespace dumper::fake {
     return made;
   }
 
-  auto World::kill( Address object ) const -> void {
+  auto World::mark( Address object, std::uint32_t flags ) const -> void {
     namespace item = unreal::object_array::item;
 
     for ( std::int32_t index = 0; index < count_; ++index ) {
@@ -230,7 +230,7 @@ namespace dumper::fake {
         = items_ + ( static_cast< std::size_t >( index ) * item::size );
 
       if ( get( slot, item::object ) == object ) {
-        put( slot, item::flags, item::pending_kill );
+        put( slot, item::flags, flags );
       }
     }
   }

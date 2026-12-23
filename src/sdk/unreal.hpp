@@ -35,10 +35,18 @@ namespace dumper::sdk::unreal {
     friend auto operator== ( Name const &, Name const & ) -> bool = default;
   };
 
-  // FNamePool, by FName::GetEntry: a table of blocks, and in a block the
-  // entries. The upper half of an id is the block and the lower half the place
-  // in it, counted in strides.
+  // A structure has a `size` when the engine states one and the project holds
+  // it to that. It has an `extent` when the project reads only so much of it:
+  // the structure is larger.
+  //
+  // FNamePool, by FName::GetEntry and FNameEntryAllocator::ReserveBlocks: a
+  // table of blocks, and in a block the entries. The upper half of an id is the
+  // block and the lower half the place in it, counted in strides.
   namespace name_pool {
+    // The last block that the pool has allocated. An id of a later one is no
+    // id.
+    inline constexpr Field< std::uint32_t, 0xC8 > current_block;
+
     inline constexpr std::size_t blocks = 0xD0;
     inline constexpr std::size_t stride = 4;
     inline constexpr unsigned    shift  = 16;
@@ -56,7 +64,7 @@ namespace dumper::sdk::unreal {
 
   // FUObjectArray, by FUObjectArray::AllocateUObjectIndex: a table of chunks.
   namespace object_array {
-    inline constexpr std::size_t size = 0x30;
+    inline constexpr std::size_t extent = 0x30;
 
     inline constexpr Field< Address, 0x10 >      chunks;
     inline constexpr Field< std::int32_t, 0x20 > capacity;
@@ -64,12 +72,17 @@ namespace dumper::sdk::unreal {
 
     inline constexpr std::size_t chunk_length = 0x1'0000;
 
-    // FUObjectItem, by UObject::ProcessEvent.
+    // FUObjectItem, by UObject::ProcessEvent and GatherUnreachableObjects.
     namespace item {
       inline constexpr std::size_t size = 0x18;
 
       inline constexpr Field< Address, 0x00 >       object;
       inline constexpr Field< std::uint32_t, 0x08 > flags;
+
+      // The collector has not found a reference to the object. It marks every
+      // object so before it looks for references, so while it runs the mark
+      // is on objects that will live as well as on those that will not.
+      inline constexpr std::uint32_t unreachable = 1U << 28U;
 
       // The object is on its way out, and the engine no longer calls it.
       inline constexpr std::uint32_t pending_kill = 1U << 29U;
@@ -81,6 +94,9 @@ namespace dumper::sdk::unreal {
     inline constexpr std::size_t size = 0x30;
 
     inline constexpr Field< std::uint32_t, 0x08 > flags;
+
+    // The number of the item of the array that names the object.
+    inline constexpr Field< std::int32_t, 0x0C > index;
 
     // The object holds the default values of its class, by
     // UClass::CreateDefaultObject, which allocates it with the flags 0x31. The
@@ -122,7 +138,7 @@ namespace dumper::sdk::unreal {
 
   // UEnum, by GetNameByIndex and IsValidEnumValue.
   namespace enumeration {
-    inline constexpr std::size_t size = 0x58;
+    inline constexpr std::size_t extent = 0x58;
 
     inline constexpr Field< Address, 0x48 >      constants;
     inline constexpr Field< std::int32_t, 0x50 > count;
@@ -156,7 +172,7 @@ namespace dumper::sdk::unreal {
     // SameType, AddCppProperty, and SetBoolSize of each class. The offsets
     // count from the end of FProperty.
     namespace tail {
-      inline constexpr std::size_t size = 0x10;
+      inline constexpr std::size_t extent = 0x10;
 
       // The class, the struct, the enumeration of a byte, the function of a
       // delegate, the element of a container, the key of a map, or the
@@ -168,9 +184,14 @@ namespace dumper::sdk::unreal {
       inline constexpr Field< Address, 0x08 > second;
 
       // A flag: the byte that holds it, counted from the offset of the
-      // property, and its bits in that byte.
+      // property, its bits in that byte, and the bits of that byte that are
+      // flags at all. A flag that has its byte to itself has them all there,
+      // and one in a bit field only its own.
       inline constexpr Field< std::uint8_t, 0x01 > byte_offset;
       inline constexpr Field< std::uint8_t, 0x02 > byte_mask;
+      inline constexpr Field< std::uint8_t, 0x03 > field_mask;
+
+      inline constexpr std::uint8_t whole_byte = 0xFF;
     } // namespace tail
   } // namespace property
 } // namespace dumper::sdk::unreal

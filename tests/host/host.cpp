@@ -13,7 +13,7 @@
 // there, so they are neither constant nor internal.
 // NOLINTBEGIN(cppcoreguidelines-avoid-non-const-global-variables,misc-use-internal-linkage)
 [[gnu::used, gnu::visibility( "default" )]] constinit std::array<
-  std::byte, dumper::sdk::unreal::object_array::size >
+  std::byte, dumper::sdk::unreal::object_array::extent >
   object_array asm( "_GUObjectArray" ) {};
 
 [[gnu::used, gnu::visibility( "default" )]] constinit std::array<

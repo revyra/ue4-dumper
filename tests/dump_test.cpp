@@ -53,8 +53,8 @@ namespace {
     }
 
   private:
-    std::array< std::byte, unreal::object_array::size > objects_ {};
-    std::array< std::byte, World::names_size >          names_ {};
+    std::array< std::byte, unreal::object_array::extent > objects_ {};
+    std::array< std::byte, World::names_size >            names_ {};
     World world_ { objects_, names_ };
   };
 
@@ -167,11 +167,20 @@ TEST_CASE( "a property names what its type refers to" ) {
 
   put( behind( alive ), tail::byte_offset, 0 );
   put( behind( alive ), tail::byte_mask, 0x04 );
+  put( behind( alive ), tail::field_mask, 0x04 );
+
+  // A flag of its own has the first bit of its byte, as the first flag of a
+  // bit field has, and all bits of the byte are its.
+  auto const seen = world.add_property( hero, "BoolProperty", "Seen", 0x79, 1 );
+
+  put( behind( seen ), tail::byte_mask, 0x01 );
+  put( behind( seen ), tail::field_mask, tail::whole_byte );
 
   auto const  dump = engine.dump( );
   auto const &read = find( dump.classes, "/Script/Game.Hero" );
 
-  REQUIRE( read.properties.size( ) == 6 );
+  REQUIRE( read.properties.size( ) == 7 );
+  CHECK_FALSE( read.properties.at( 6 ).bit.has_value( ) );
   CHECK( read.super == "/Script/CoreUObject.Object" );
   CHECK( read.properties.at( 0 ).target == "/Script/Game.Hero" );
   CHECK_FALSE( read.properties.at( 0 ).bit.has_value( ) );
@@ -296,7 +305,7 @@ TEST_CASE( "what cannot be read is counted and left out" ) {
 
   // A pointer into the first page, which no process has mapped.
   put( torn, unreal::structure::properties, 0x10 );
-  world.kill( gone );
+  world.mark( gone, unreal::object_array::item::pending_kill );
   world.add_item( 0x10 );
 
   auto const dump = engine.dump( );
@@ -307,6 +316,50 @@ TEST_CASE( "what cannot be read is counted and left out" ) {
   CHECK( dump.objects == 11 );
   CHECK_FALSE( has( dump.classes, "/Script/CoreUObject.Torn" ) );
   CHECK_FALSE( has( dump.classes, "/Script/CoreUObject.Gone" ) );
+}
+
+TEST_CASE( "an object that the collector has its mark on is left out" ) {
+  Engine engine;
+
+  engine.world( ).mark( add_class( engine, "Marked" ),
+                        unreal::object_array::item::unreachable );
+
+  auto const dump = engine.dump( );
+
+  CHECK( dump.unreadable == 1 );
+  CHECK( dump.objects == 10 );
+  CHECK_FALSE( has( dump.classes, "/Script/CoreUObject.Marked" ) );
+}
+
+TEST_CASE( "an object that is not in the slot that names it is left out" ) {
+  Engine engine;
+
+  put( add_class( engine, "Moved" ), unreal::object::index, 999 );
+
+  auto const dump = engine.dump( );
+
+  CHECK( dump.unreadable == 1 );
+  CHECK( dump.objects == 10 );
+  CHECK_FALSE( has( dump.classes, "/Script/CoreUObject.Moved" ) );
+}
+
+TEST_CASE( "a name of a block that the pool does not have is no name" ) {
+  Engine engine;
+
+  // The table of blocks ends with the first one, and what lies behind it in
+  // memory is not the pool.
+  constexpr unreal::Name absent {
+    .comparison = 0x0005'0000,
+    .display    = 0x0005'0000,
+    .number     = 0,
+  };
+
+  put( add_class( engine, "Named" ), unreal::object::name, absent );
+
+  auto const dump = engine.dump( );
+
+  CHECK( dump.unreadable == 1 );
+  CHECK( dump.classes.size( ) == 8 );
 }
 
 TEST_CASE( "an object that is around itself is left out" ) {
