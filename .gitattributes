@@ -1,0 +1,3 @@
+# A checkout never converts a line end: the sources are checked for their
+# formatting as they are.
+* text=auto eol=lf

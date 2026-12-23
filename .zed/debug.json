@@ -1,0 +1,26 @@
+[
+  {
+    "label": "Debug the program",
+    "adapter": "CodeLLDB",
+    "request": "launch",
+    "program": "$ZED_WORKTREE_ROOT/build/debug/bin/dumper",
+    "cwd": "$ZED_WORKTREE_ROOT",
+    "build": {
+      "command": "nix",
+      "args": ["develop", "--command", "bash", "-c", "cmake --preset debug && cmake --build --preset debug"],
+      "cwd": "$ZED_WORKTREE_ROOT"
+    }
+  },
+  {
+    "label": "Debug the tests",
+    "adapter": "CodeLLDB",
+    "request": "launch",
+    "program": "$ZED_WORKTREE_ROOT/build/debug/bin/unit",
+    "cwd": "$ZED_WORKTREE_ROOT",
+    "build": {
+      "command": "nix",
+      "args": ["develop", "--command", "bash", "-c", "cmake --preset debug && cmake --build --preset debug"],
+      "cwd": "$ZED_WORKTREE_ROOT"
+    }
+  }
+]

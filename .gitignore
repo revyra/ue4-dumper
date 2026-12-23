@@ -1,0 +1,10 @@
+# The logic of the build is a part of the project, and what it makes is not.
+/build/*
+!/build/cmake/
+!/build/nix/
+
+/result
+/result-*
+/CMakeUserPresets.json
+
+.DS_Store

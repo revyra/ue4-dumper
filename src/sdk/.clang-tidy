@@ -1,0 +1,5 @@
+---
+InheritParentConfig: true
+Checks:
+  # A system names one header, such as windows.h, and declares in many others.
+  - '-misc-include-cleaner'

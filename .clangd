@@ -1,0 +1,58 @@
+---
+CompileFlags:
+  # BuiltinHeaders: 'QueryDriver' # Clangd | QueryDriver
+  # Compiler: ''
+  Add: []
+  CompilationDatabase: ./build/debug # Ancestors | None | <path>
+  Remove: []
+Completion:
+  # CodePatterns: 'All' # All | None
+  # HeaderInsertion: 'IWYU' # IWYU | Never
+  # MacroFilter: 'ExactPrefix' # ExactPrefix | FuzzyMatch
+  AllScopes: true
+  ArgumentLists: 'Delimiters' # None | OpenDelimiter | Delimiters | FullPlaceholders
+Diagnostics:
+  # The checks and their options are in .clang-tidy, which the preset `lint` reads
+  # as well.
+  ClangTidy:
+    # ExperimentalCustomChecks: false
+    FastCheckFilter: 'Loose' # Strict | Loose | None
+  Includes:
+    AnalyzeAngledIncludes: true
+    IgnoreHeader: []
+  MissingIncludes: 'Strict' # None | Strict
+  Suppress: []
+  UnusedIncludes: 'Strict' # None | Strict
+# Documentation:
+#   CommentFormat: 'Plaintext' # Plaintext | Markdown | Doxygen
+Hover:
+  # MacroContentsLimit: 2048
+  ShowAKA: true
+Index:
+  # External:
+  #   File: ''
+  #   MountPoint: ''
+  #   Server: ''
+  Background: 'Build' # Build | Skip
+  StandardLibrary: true
+InlayHints:
+  BlockEnd: true
+  DeducedTypes: true
+  DefaultArguments: false
+  Designators: true
+  Enabled: true
+  ParameterNames: true
+  TypeNameLimit: 32
+# SemanticTokens:
+#   DisabledKinds: []
+#   DisabledModifiers: []
+Style:
+  AngledHeaders:
+    - 'extern/.*'
+    - 'include/.*'
+  FullyQualifiedNamespaces:
+    - 'boost'
+    - 'std'
+  QuotedHeaders:
+    - 'src/.*'
+    - 'tests/.*'
