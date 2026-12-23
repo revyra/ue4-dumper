@@ -265,9 +265,11 @@ namespace {
 
     watch(
       {
-        .objects = *objects,
-        .names   = *names,
-        .slide   = image->slide,
+        .objects   = *objects,
+        .names     = *names,
+        .slide     = image->slide,
+        .code      = image->code,
+        .code_size = image->code_size,
       },
       *image );
   }

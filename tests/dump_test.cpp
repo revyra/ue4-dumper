@@ -25,6 +25,13 @@ namespace {
   using dumper::fake::World;
   using dumper::sdk::Address;
 
+  // Where the program of a world has its code. Nothing reads it there.
+  constexpr Address     code      = 0x1'0000'0000;
+  constexpr std::size_t code_size = 0x1'0000;
+
+  constexpr auto first_objects = World::first_objects;
+  constexpr auto first_classes = World::first_classes;
+
   // A world, and the memory that its two globals are in.
   class Engine {
   public:
@@ -39,9 +46,11 @@ namespace {
     [[nodiscard]] auto roots( std::uintptr_t slide = 0 ) const
       -> dumper::Engine {
       return {
-        .objects = reinterpret_cast< Address >( objects_.data( ) ),
-        .names   = reinterpret_cast< Address >( names_.data( ) ),
-        .slide   = slide,
+        .objects   = reinterpret_cast< Address >( objects_.data( ) ),
+        .names     = reinterpret_cast< Address >( names_.data( ) ),
+        .slide     = slide,
+        .code      = code,
+        .code_size = code_size,
       };
     }
 
@@ -56,7 +65,7 @@ namespace {
   private:
     std::array< std::byte, unreal::object_array::extent > objects_ {};
     std::array< std::byte, World::names_size >            names_ {};
-    World world_ { objects_, names_ };
+    World world_ { objects_, names_, code + 0x100 };
   };
 
   template < typename Type >
@@ -103,11 +112,11 @@ TEST_CASE( "the first classes of an engine are dumped" ) {
   Engine const engine;
   auto const   dump = engine.dump( );
 
-  CHECK( dump.classes.size( ) == 8 );
-  CHECK( dump.structs.size( ) == 1 );
-  CHECK( dump.functions.empty( ) );
-  CHECK( dump.enums.empty( ) );
-  CHECK( dump.objects == 10 );
+  CHECK( dump.classes.size( ) == first_classes );
+  CHECK( dump.structs.size( ) == 2 );
+  CHECK( dump.functions.size( ) == 1 );
+  CHECK( dump.enums.size( ) == 2 );
+  CHECK( dump.objects == first_objects );
   CHECK( dump.unreadable == 0 );
 
   auto const &object = find( dump.classes, "/Script/CoreUObject.Object" );
@@ -279,11 +288,43 @@ TEST_CASE( "the default object of a class of types is no type" ) {
 
   auto const dump = engine.dump( );
 
-  CHECK( dump.objects == 13 );
+  CHECK( dump.objects == first_objects + 3 );
   CHECK( dump.unreadable == 0 );
-  CHECK( dump.classes.size( ) == 8 );
-  CHECK( dump.functions.empty( ) );
-  CHECK( dump.enums.empty( ) );
+  CHECK( dump.classes.size( ) == first_classes );
+  CHECK( dump.functions.size( ) == 1 );
+  CHECK( dump.enums.size( ) == 2 );
+}
+
+TEST_CASE( "an object that describes no type is counted and no more" ) {
+  Engine     engine;
+  auto      &world = engine.world( );
+  auto const hero  = add_class( engine, "Hero" );
+
+  for ( int index = 0; index < 5; ++index ) {
+    world.add_object( hero, world.name( "Hero" ), engine.core( ).package,
+                      0x30 );
+  }
+
+  auto const dump = engine.dump( );
+
+  CHECK( dump.objects == first_objects + 6 );
+  CHECK( dump.unreadable == 0 );
+  CHECK( dump.classes.size( ) == first_classes + 1 );
+}
+
+TEST_CASE( "an object of a class whose classes do not end is given up" ) {
+  Engine     engine;
+  auto      &world = engine.world( );
+  auto const ring  = add_class( engine, "Ring" );
+
+  put( ring, unreal::structure::super, ring );
+  world.add_object( ring, world.name( "Thing" ), engine.core( ).package, 0x30 );
+
+  auto const dump = engine.dump( );
+
+  // The class is a class all the same, and what it is of is not known.
+  CHECK( dump.unreadable == 1 );
+  CHECK( has( dump.classes, "/Script/CoreUObject.Ring" ) );
 }
 
 TEST_CASE( "a name has its number behind it, and may be UTF-16" ) {
@@ -325,7 +366,7 @@ TEST_CASE( "what cannot be read is counted and left out" ) {
   // The class that is torn and the object that is not there are counted. The
   // one that the engine marked is no object any more.
   CHECK( dump.unreadable == 2 );
-  CHECK( dump.objects == 11 );
+  CHECK( dump.objects == first_objects + 1 );
   CHECK_FALSE( has( dump.classes, "/Script/CoreUObject.Torn" ) );
   CHECK_FALSE( has( dump.classes, "/Script/CoreUObject.Gone" ) );
 }
@@ -339,7 +380,7 @@ TEST_CASE( "an object that the collector has its mark on is left out" ) {
   auto const dump = engine.dump( );
 
   CHECK( dump.unreadable == 1 );
-  CHECK( dump.objects == 10 );
+  CHECK( dump.objects == first_objects );
   CHECK_FALSE( has( dump.classes, "/Script/CoreUObject.Marked" ) );
 }
 
@@ -351,7 +392,7 @@ TEST_CASE( "an object that is not in the slot that names it is left out" ) {
   auto const dump = engine.dump( );
 
   CHECK( dump.unreadable == 1 );
-  CHECK( dump.objects == 10 );
+  CHECK( dump.objects == first_objects );
   CHECK_FALSE( has( dump.classes, "/Script/CoreUObject.Moved" ) );
 }
 
@@ -371,7 +412,21 @@ TEST_CASE( "a name of a block that the pool does not have is no name" ) {
   auto const dump = engine.dump( );
 
   CHECK( dump.unreadable == 1 );
-  CHECK( dump.classes.size( ) == 8 );
+  CHECK( dump.classes.size( ) == first_classes );
+}
+
+TEST_CASE( "a name that would end behind its block is no name" ) {
+  Engine engine;
+
+  // The entry starts eight bytes before the end of the block and says that
+  // its text is a hundred long.
+  put( add_class( engine, "Named" ), unreal::object::name,
+       engine.world( ).plant( 0xFFFE, 100 ) );
+
+  auto const dump = engine.dump( );
+
+  CHECK( dump.unreadable == 1 );
+  CHECK( dump.classes.size( ) == first_classes );
 }
 
 TEST_CASE( "a type that refers to nothing is dumped, and to noise is not" ) {
@@ -494,6 +549,118 @@ TEST_CASE( "an engine of another layout is refused" ) {
     CHECK( dumper::dump( engine.roots( ) )
            == std::unexpected( DumpError::properties_differ ) );
   }
+}
+
+TEST_CASE( "an engine that keeps a member somewhere else is refused" ) {
+  namespace function = unreal::function;
+  namespace property = unreal::property;
+
+  Engine const engine;
+  auto const   core = engine.core( );
+
+  SUBCASE( "the flags of an object" ) {
+    put( core.default_object, unreal::object::flags, 0x21 );
+
+    CHECK( dumper::dump( engine.roots( ) )
+           == std::unexpected( DumpError::defaults_differ ) );
+  }
+
+  SUBCASE( "the alignment of a struct" ) {
+    put( core.vector, unreal::structure::alignment, 8 );
+
+    CHECK( dumper::dump( engine.roots( ) )
+           == std::unexpected( DumpError::properties_differ ) );
+  }
+
+  SUBCASE( "the flags of a property" ) {
+    put( core.entry_point, property::flags, property::flag::number );
+
+    CHECK( dumper::dump( engine.roots( ) )
+           == std::unexpected( DumpError::functions_differ ) );
+  }
+
+  SUBCASE( "the flags of a function" ) {
+    put( core.event, function::flags, function::flag::native );
+
+    CHECK( dumper::dump( engine.roots( ) )
+           == std::unexpected( DumpError::functions_differ ) );
+  }
+
+  SUBCASE( "the size of the parameters of a function" ) {
+    put( core.event, function::parameters_size, 8 );
+
+    CHECK( dumper::dump( engine.roots( ) )
+           == std::unexpected( DumpError::functions_differ ) );
+  }
+
+  SUBCASE( "the code of a function" ) {
+    put( core.event, function::native, code + code_size );
+
+    CHECK( dumper::dump( engine.roots( ) )
+           == std::unexpected( DumpError::functions_differ ) );
+  }
+
+  SUBCASE( "the value of a constant" ) {
+    namespace layout = unreal::enumeration;
+
+    auto const constants = dumper::sdk::read( core.axis, layout::constants );
+
+    REQUIRE( constants.has_value( ) );
+    put( constants.value_or( 0 ) + layout::constant::size,
+         layout::constant::value, 7 );
+
+    CHECK( dumper::dump( engine.roots( ) )
+           == std::unexpected( DumpError::enumerations_differ ) );
+  }
+}
+
+TEST_CASE( "an engine that keeps the bits of a flag elsewhere is refused" ) {
+  Engine const engine;
+  auto const   core = engine.core( );
+
+  SUBCASE( "a flag of its own reads as one of a bit field" ) {
+    put( behind( core.whole_flag ), tail::field_mask, 0x01 );
+  }
+
+  SUBCASE( "a flag of a bit field reads as one of its own" ) {
+    put( behind( core.bit_flag ), tail::field_mask, tail::whole_byte );
+  }
+
+  SUBCASE( "two flags of a bit field read as one bit" ) {
+    put( behind( core.bit_flag ), tail::byte_mask, 0x04 );
+  }
+
+  SUBCASE( "a flag of a bit field reads as one of another byte" ) {
+    put( behind( core.bit_flag ), tail::byte_offset, 1 );
+  }
+
+  SUBCASE( "a flag of a bit field reads as two bits" ) {
+    put( behind( core.bit_flag ), tail::byte_mask, 0x18 );
+  }
+
+  CHECK( dumper::dump( engine.roots( ) )
+         == std::unexpected( DumpError::bits_differ ) );
+}
+
+TEST_CASE( "an engine that keeps what a type refers to elsewhere is refused" ) {
+  Engine     engine;
+  auto const core = engine.core( );
+
+  SUBCASE( "the class of an object" ) {
+    put( behind( core.owner ), tail::first, 0 );
+  }
+
+  SUBCASE( "the enumeration of an enumeration property" ) {
+    put( behind( core.method ), tail::second, 0 );
+  }
+
+  SUBCASE( "the element of a container" ) {
+    put( behind( core.list ), tail::first,
+         engine.world( ).make_property( "IntProperty", "PackageNames", 0, 4 ) );
+  }
+
+  CHECK( dumper::dump( engine.roots( ) )
+         == std::unexpected( DumpError::targets_differ ) );
 }
 
 TEST_CASE( "an engine that was never read is given up after a few tries" ) {

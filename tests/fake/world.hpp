@@ -44,7 +44,8 @@ namespace dumper::fake {
     using Objects = std::span< std::byte, sdk::unreal::object_array::extent >;
     using Names   = std::span< std::byte, names_size >;
 
-    // The classes that every engine starts with, and the struct Vector.
+    // The classes that every engine starts with, and the types that the check
+    // of the layout asks for.
     struct Core {
       Address package       = 0;
       Address object        = 0;
@@ -54,12 +55,42 @@ namespace dumper::fake {
       Address script_struct = 0;
       Address function      = 0;
       Address enumeration   = 0;
-      Address vector        = 0;
+
+      // The object that holds the default values of Object.
+      Address default_object = 0;
+
+      Address vector = 0;
+
+      // The function ExecuteUbergraph of Object, and its parameter.
+      Address event       = 0;
+      Address entry_point = 0;
+
+      // The enumeration EAxis.
+      Address axis = 0;
+
+      // The struct ARFilter, its list of names, and its flag, which has a byte
+      // of its own.
+      Address filter     = 0;
+      Address list       = 0;
+      Address whole_flag = 0;
+
+      // The class Actor, the second flag of its bit field, and its properties
+      // of an actor and of an enumeration.
+      Address actor    = 0;
+      Address bit_flag = 0;
+      Address owner    = 0;
+      Address method   = 0;
     };
+
+    // How many objects a world starts with, and how many of them are classes.
+    static constexpr std::size_t first_objects = 17;
+    static constexpr std::size_t first_classes = 9;
 
     using Constant = std::pair< std::string_view, std::int64_t >;
 
-    World( Objects objects, Names names );
+    // `code` is an address in the code of the program, for the function of
+    // the engine that has code there.
+    World( Objects objects, Names names, Address code );
 
     [[nodiscard]] auto core( ) const -> Core const & {
       return core_;
@@ -67,6 +98,11 @@ namespace dumper::fake {
 
     auto name( std::string_view text ) -> sdk::unreal::Name;
     auto name( std::u16string_view text ) -> sdk::unreal::Name;
+
+    // The name of an entry that says only how long its text is, at a place of
+    // the block that the names of the world do not reach.
+    [[nodiscard]] auto plant( std::uint16_t place, std::uint16_t length ) const
+      -> sdk::unreal::Name;
 
     // An object of the class `type` with `size` bytes, all zero behind its
     // head.
@@ -100,6 +136,11 @@ namespace dumper::fake {
     auto mark( Address object, std::uint32_t flags ) const -> void;
 
   private:
+    // The types that the check of the layout asks for.
+    auto add_known( Address code ) -> void;
+    auto add_filter( ) -> void;
+    auto add_actor( ) -> void;
+
     auto allocate( std::size_t size ) -> Address;
     auto entry( std::span< std::byte const > text, bool wide )
       -> sdk::unreal::Name;

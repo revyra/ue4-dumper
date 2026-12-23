@@ -22,6 +22,11 @@ namespace dumper {
     // What the loader added to each address of the file. An address of code is
     // dumped without it, so that it is the one a disassembler shows.
     std::uintptr_t slide = 0;
+
+    // The code of the program: where it starts in this process, and how long
+    // it is. The code of a function that every engine has must lie in it.
+    std::uintptr_t code      = 0;
+    std::size_t    code_size = 0;
   };
 
   // Where a flag of a bit field is: the byte, counted from the offset of the
@@ -131,17 +136,26 @@ namespace dumper {
   };
 
   enum class DumpError : std::uint8_t {
+    // The engine did not show its objects. It may do so later.
     objects_unreadable,
+
+    // The engine showed objects that the layout does not describe.
     class_of_classes_missing,
     core_class_missing,
     inheritance_differs,
     sizes_differ,
+    defaults_differ,
     properties_differ,
+    functions_differ,
+    enumerations_differ,
+    bits_differ,
+    targets_differ,
   };
 
   // Reads the types of the engine. Before that it compares what it knows of
-  // the layout of the engine with the first classes of every engine, and
-  // refuses a process that differs: its dump would be made of noise.
+  // the layout of the engine with types that every game has, one for each
+  // member that it writes out of a type, and refuses a process that differs:
+  // its dump would be made of noise.
   [[nodiscard]] auto dump( Engine const &engine )
     -> std::expected< Dump, DumpError >;
 

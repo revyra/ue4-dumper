@@ -1,4 +1,5 @@
 #include "fake/world.hpp"
+#include "sdk/memory.hpp"
 #include "sdk/unreal.hpp"
 
 #include <array>
@@ -36,7 +37,13 @@ namespace {
     // A dump of an earlier run would end this one before the library wrote.
     std::filesystem::remove( dump );
 
-    dumper::fake::World world { object_array, name_pool };
+    // The event of the engine has its code in the program, and this function
+    // is in it.
+    dumper::fake::World world {
+      object_array,
+      name_pool,
+      reinterpret_cast< dumper::sdk::Address >( &run ),
+    };
 
     constexpr std::array moods {
       dumper::fake::World::Constant {  "Calm", 0 },

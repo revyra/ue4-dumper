@@ -5,12 +5,14 @@
 #include "utils/bytes.hpp"
 
 #include <algorithm>
+#include <array>
 #include <cstddef>
 #include <cstdint>
 #include <span>
 #include <stdexcept>
 #include <string>
 #include <string_view>
+#include <utility>
 
 namespace dumper::fake {
   namespace {
@@ -18,7 +20,11 @@ namespace dumper::fake {
 
     constexpr std::size_t  item_count = 256;
     constexpr std::int32_t capacity   = std::int32_t { item_count };
-    constexpr std::size_t  block_size = 0x4000;
+    constexpr std::size_t  block_size = unreal::name_pool::block_size;
+
+    // What lies behind the block of names and can be read as well, so that a
+    // name that goes on behind the block is one that the pool must refuse.
+    constexpr std::size_t slack = 2 * unreal::name_pool::longest;
 
     // More than the dump reads of any object that describes a type.
     constexpr std::size_t type_size = 0x200;
@@ -38,10 +44,10 @@ namespace dumper::fake {
     }
   } // namespace
 
-  World::World( Objects objects, Names names ) :
+  World::World( Objects objects, Names names, Address code ) :
     array_ { reinterpret_cast< Address >( objects.data( ) ) },
     items_ { allocate( item_count * unreal::object_array::item::size ) },
-    block_ { allocate( block_size ) } {
+    block_ { allocate( block_size + slack ) } {
     std::ranges::fill( objects, std::byte { 0 } );
     std::ranges::fill( names, std::byte { 0 } );
 
@@ -88,12 +94,124 @@ namespace dumper::fake {
       core_.package, unreal::object::type,
       add_struct( core_.type, "Package", core_.package, core_.object, 0x80 ) );
 
+    add_known( code );
+  }
+
+  auto World::add_known( Address code ) -> void {
+    namespace flag = unreal::property::flag;
+
     core_.vector
       = add_struct( core_.script_struct, "Vector", core_.package, 0, 12 );
 
-    add_property( core_.vector, "FloatProperty", "X", 0, 4 );
-    add_property( core_.vector, "FloatProperty", "Y", 4, 4 );
-    add_property( core_.vector, "FloatProperty", "Z", 8, 4 );
+    put( core_.vector, unreal::structure::alignment, 4 );
+
+    using Member = std::pair< std::string_view, std::int32_t >;
+
+    static constexpr std::array members {
+      Member { "X", 0 },
+      Member { "Y", 4 },
+      Member { "Z", 8 },
+    };
+
+    for ( auto const &[ name, offset ] : members ) {
+      put( add_property( core_.vector, "FloatProperty", name, offset, 4 ),
+           unreal::property::flags, flag::number );
+    }
+
+    core_.default_object = add_object( core_.object, name( "Default__Object" ),
+                                       core_.package, unreal::object::size );
+
+    put( core_.default_object, unreal::object::flags,
+         unreal::object::class_default | 0x21U );
+
+    core_.event
+      = add_struct( core_.function, "ExecuteUbergraph", core_.object, 0, 0 );
+    core_.entry_point
+      = add_property( core_.event, "IntProperty", "EntryPoint", 0, 4 );
+
+    put( core_.entry_point, unreal::property::flags,
+         flag::number | flag::parameter );
+    put( core_.event, unreal::function::flags,
+         unreal::function::flag::event | unreal::function::flag::script_event );
+    put( core_.event, unreal::function::parameters_size, 4 );
+    put( core_.event, unreal::function::native, code );
+
+    constexpr std::array axes {
+      Constant {      "EAxis::None", 0 },
+       Constant {         "EAxis::X", 1 },
+      Constant {         "EAxis::Y", 2 },
+       Constant {         "EAxis::Z", 3 },
+      Constant { "EAxis::EAxis_MAX", 4 },
+    };
+
+    core_.axis = add_enum( "EAxis", core_.package, axes );
+
+    add_filter( );
+    add_actor( );
+  }
+
+  auto World::add_filter( ) -> void {
+    namespace tail = unreal::property::tail;
+
+    core_.filter
+      = add_struct( core_.script_struct, "ARFilter", core_.package, 0, 0xE8 );
+    core_.list
+      = add_property( core_.filter, "ArrayProperty", "PackageNames", 0, 16 );
+
+    put( core_.list + unreal::property::size, tail::first,
+         make_property( "NameProperty", "PackageNames", 0,
+                        std::int32_t { sizeof( unreal::Name ) } ) );
+
+    core_.whole_flag = add_property( core_.filter, "BoolProperty",
+                                     "bRecursivePaths", 0xE0, 1 );
+
+    put( core_.whole_flag + unreal::property::size, tail::byte_mask, 0x01 );
+    put( core_.whole_flag + unreal::property::size, tail::field_mask,
+         tail::whole_byte );
+  }
+
+  auto World::add_actor( ) -> void {
+    namespace tail = unreal::property::tail;
+
+    auto const package = add_package( "/Script/Engine" );
+
+    core_.actor
+      = add_struct( core_.type, "Actor", package, core_.object, 0x400 );
+
+    using Flag = std::pair< std::string_view, std::uint8_t >;
+
+    static constexpr std::array flags {
+      Flag { "bOnlyRelevantToOwner", 0x04 },
+      Flag {      "bAlwaysRelevant", 0x08 },
+    };
+
+    for ( auto const &[ name, mask ] : flags ) {
+      core_.bit_flag
+        = add_property( core_.actor, "BoolProperty", name, 0x60, 1 );
+
+      put( core_.bit_flag + unreal::property::size, tail::byte_mask, mask );
+      put( core_.bit_flag + unreal::property::size, tail::field_mask, mask );
+    }
+
+    core_.owner
+      = add_property( core_.actor, "ObjectProperty", "Owner", 0x120, 8 );
+    core_.method = add_property( core_.actor, "EnumProperty",
+                                 "SpawnCollisionHandlingMethod", 0x153, 1 );
+
+    put( core_.owner + unreal::property::size, tail::first, core_.actor );
+    put( core_.method + unreal::property::size, tail::first,
+         make_property( "ByteProperty", "UnderlyingType", 0, 1 ) );
+    put( core_.method + unreal::property::size, tail::second,
+         add_enum( "ESpawnActorCollisionHandlingMethod", package, {} ) );
+  }
+
+  auto World::plant( std::uint16_t place, std::uint16_t length ) const
+    -> unreal::Name {
+    put( block_ + ( unreal::name_pool::stride * place ),
+         unreal::name_pool::entry::header,
+         static_cast< std::uint16_t >( length << 1U ) );
+
+    return { .comparison = place, .display = place, .number = 0 };
   }
 
   auto World::name( std::string_view text ) -> unreal::Name {

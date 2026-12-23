@@ -270,7 +270,9 @@ namespace dumper::sdk {
       .name  = file_name( ),
       .uuid  = commands.uuid ? text_of( commands.uuid->uuid ) : std::string {},
       .slide = slide,
-      .symbols = resolve(
+      .code  = reinterpret_cast< std::uintptr_t >( header ),
+      .code_size = commands.text->vmsize,
+      .symbols   = resolve(
         *entries,
         std::string_view { reinterpret_cast< char const * >( strings->data( ) ),
                            strings->size( ) },
