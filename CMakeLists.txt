@@ -10,7 +10,8 @@ if(NOT APPLE)
   )
 endif()
 
-option(BUILD_TESTING "Build the tests" ON)
+# A project that takes this one in does not build its tests.
+option(BUILD_TESTING "Build the tests" ${PROJECT_IS_TOP_LEVEL})
 
 if(PROJECT_IS_TOP_LEVEL)
   include(build/cmake/options.cmake)
