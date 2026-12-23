@@ -1,7 +1,7 @@
 # The flags that every object of a program must agree on: they decide its ABI, its
 # runtime, and what the linker may drop. They hold for the whole tree, the sources
 # of dependencies included, and only the project at the top sets them. A flag that
-# CMake has a variable for is not repeated here; docs/readme.md lists those.
+# CMake has a variable for is not repeated here; docs/build.md lists those.
 
 set(shipped "$<NOT:$<CONFIG:Debug>>")
 
