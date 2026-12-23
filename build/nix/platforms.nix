@@ -56,7 +56,7 @@ let
 
       # The C++ runtime is there only as archives: a distribution rarely has
       # libc++, so it goes into the program. libc++ brings its ABI library along by
-      # a linker script, as it does in the NDK. The scripts of glibc name its
+      # a linker script. The scripts of glibc name its
       # libraries by their paths in the store, which lld would look up below the
       # sysroot, so only the names are kept.
       sysroot = pkgs.runCommand "sysroot-${name}" { } ''
@@ -73,84 +73,6 @@ let
             sed --in-place "s|/nix/store/[^ ]*/||g" "$script"
           done
       '';
-    };
-
-  # A static program has musl, which is made for that: with glibc it starts at
-  # 700 KiB. The binary cache has no libc++ for musl, so this one is built here,
-  # from the sources of the same release.
-  linuxStatic =
-    name: system:
-    let
-      target = nixpkgs.legacyPackages.${system};
-      triple = "${target.stdenv.hostPlatform.parsed.cpu.name}-unknown-linux-musl";
-      resource = resourceOf "linux" "${(llvmOf target).compiler-rt}/lib/linux";
-    in
-    platform name {
-      inherit resource;
-
-      sysroot =
-        pkgs.runCommand "sysroot-${name}"
-          {
-            nativeBuildInputs = map lib.getBin [
-              clang
-              llvm.lld
-              llvm.llvm
-              pkgs.cmake
-              pkgs.ninja
-              pkgs.python3
-            ];
-
-            # The checks of the build link with musl, so that it does not take a
-            # function for granted that musl lacks. They have no unwinder yet.
-            CC = "clang";
-            CFLAGS = "-resource-dir=${resource}";
-            CXX = "clang++";
-            CXXFLAGS = "-resource-dir=${resource}";
-            LDFLAGS = "-fuse-ld=lld -rtlib=compiler-rt -unwindlib=none";
-          }
-          ''
-            mkdir -p "$out/usr/include" "$out/usr/lib"
-
-            ln -s ${target.musl.dev}/include/* "$out/usr/include"
-            ln -s ${target.musl.out}/lib/*.{a,o} "$out/usr/lib"
-
-            # No C++ program links before libc++ is there, so CMake must not try.
-            build() {
-              local source=$1 tree=''${1##*/}
-              shift
-
-              cmake -G Ninja -S "$source/runtimes" -B "$tree" --no-warn-unused-cli \
-                -D CMAKE_ASM_COMPILER_TARGET=${triple} \
-                -D CMAKE_BUILD_TYPE=Release \
-                -D CMAKE_CXX_COMPILER_TARGET=${triple} \
-                -D CMAKE_CXX_COMPILER_WORKS=ON \
-                -D CMAKE_C_COMPILER_TARGET=${triple} \
-                -D CMAKE_INSTALL_MESSAGE=NEVER \
-                -D CMAKE_INSTALL_PREFIX="$out/usr" \
-                -D CMAKE_SYSROOT="$out" \
-                -D CMAKE_SYSTEM_NAME=Linux \
-                "$@"
-              ninja -C "$tree" install
-            }
-
-            build ${llvm.libunwind.src} \
-              -D LIBUNWIND_ENABLE_SHARED=OFF \
-              -D LIBUNWIND_INCLUDE_TESTS=OFF \
-              -D LLVM_ENABLE_RUNTIMES=libunwind
-
-            # An exception that nobody catches is reported with its mangled name. The
-            # readable one costs each program the demangler, 130 KiB.
-            build ${llvm.libcxx.src} \
-              -D LIBCXXABI_ENABLE_SHARED=OFF \
-              -D LIBCXXABI_INCLUDE_TESTS=OFF \
-              -D LIBCXXABI_NON_DEMANGLING_TERMINATE=ON \
-              -D LIBCXXABI_USE_LLVM_UNWINDER=OFF \
-              -D LIBCXX_ENABLE_SHARED=OFF \
-              -D LIBCXX_ENABLE_STATIC_ABI_LIBRARY=ON \
-              -D LIBCXX_HAS_MUSL_LIBC=ON \
-              -D LIBCXX_INCLUDE_TESTS=OFF \
-              -D LLVM_ENABLE_RUNTIMES="libcxx;libcxxabi"
-          '';
     };
 
   # Only the libraries for Windows are taken from this release, and none of its
@@ -180,9 +102,7 @@ let
 in
 {
   linux-arm64 = linux "linux-arm64" "aarch64-linux";
-  linux-arm64-static = linuxStatic "linux-arm64-static" "aarch64-linux";
   linux-x64 = linux "linux-x64" "x86_64-linux";
-  linux-x64-static = linuxStatic "linux-x64-static" "x86_64-linux";
   windows-arm64 = windows "windows-arm64" "aarch64";
   windows-x64 = windows "windows-x64" "x86_64";
 }

@@ -5,15 +5,7 @@
 set(PLATFORM "" CACHE STRING "What to build for, such as windows-x64. Empty is this machine")
 set(CMAKE_LINKER_TYPE LLD CACHE STRING "The linker. Only LLD links for every platform")
 
-# `system` is the C runtime of the target system. `static` puts musl into the
-# program, which then runs on any distribution. `none` leaves it out: the program
-# brings its entry point and memcpy, memmove, memset, memcmp, and strlen, and uses
-# only those parts of the standard library that live in headers. The sysroot
-# depends on the choice, so it is made here, and options.cmake has its flags.
-set(C_RUNTIME system CACHE STRING "Where the C runtime comes from: system, static, or none")
-set_property(CACHE C_RUNTIME PROPERTY STRINGS system static none)
-
-list(APPEND CMAKE_TRY_COMPILE_PLATFORM_VARIABLES C_RUNTIME PLATFORM)
+list(APPEND CMAKE_TRY_COMPILE_PLATFORM_VARIABLES PLATFORM)
 
 set(this_Darwin macos)
 set(this_Linux linux)
@@ -27,42 +19,17 @@ else()
   set(platform "${this_${CMAKE_HOST_SYSTEM_NAME}}-${this_${CMAKE_HOST_SYSTEM_PROCESSOR}}")
 endif()
 
-if(NOT platform MATCHES "^(android|linux|macos|windows)-(arm64|x64)$")
+if(NOT platform MATCHES "^(linux|macos|windows)-(arm64|x64)$")
   message(FATAL_ERROR "There is no platform ${platform}.")
 endif()
 
 set(system "${CMAKE_MATCH_1}")
 set(machine "${CMAKE_MATCH_2}")
 
-# Android brings a toolchain of its own, with the compiler of the NDK.
-if(system STREQUAL "android")
-  if(NOT DEFINED ENV{ANDROID_NDK_ROOT})
-    message(FATAL_ERROR "There is no NDK. Enter `nix develop .#android` first.")
-  endif()
-
-  set(abi_arm64 arm64-v8a)
-  set(abi_x64 x86_64)
-
-  set(ANDROID_ABI "${abi_${machine}}")
-  set(ANDROID_PLATFORM android-29 CACHE STRING "The oldest Android that the program runs on")
-  set(ANDROID_STL c++_static)
-
-  include("$ENV{ANDROID_NDK_ROOT}/build/cmake/android.toolchain.cmake")
-
-  return()
-endif()
-
-set(libc gnu)
-
-if(system STREQUAL "linux" AND C_RUNTIME STREQUAL "static")
-  string(APPEND platform -static)
-  set(libc musl)
-endif()
-
 if(NOT EXISTS "$ENV{PLATFORMS}/${platform}")
   message(FATAL_ERROR
     "There is no toolchain for ${platform}. `nix develop` has the one for this machine, "
-    "`nix develop .#cross` those for others, and `nix develop .#static` those for static programs."
+    "and `nix develop .#cross` those for others."
   )
 endif()
 
@@ -88,7 +55,7 @@ if(system STREQUAL "macos")
 else()
   set(processor_arm64 aarch64)
   set(processor_x64 x86_64)
-  set(triple_linux "unknown-linux-${libc}")
+  set(triple_linux unknown-linux-gnu)
   set(triple_windows w64-windows-gnu)
 
   set(CMAKE_CXX_COMPILER_TARGET "${processor_${machine}}-${triple_${system}}")
@@ -99,13 +66,13 @@ else()
     # The C++ runtime goes into the program, and UCRT is a part of Windows. The
     # sysroots of Linux have no other libc++ than an archive.
     list(APPEND runtime -static)
-  elseif(C_RUNTIME STREQUAL "system" AND PLATFORM)
+  elseif(PLATFORM)
     # The Clang of nixpkgs names no loader by itself, and a program without one
     # does not start. What ships takes the loader of its distribution.
     set(loader_arm64 /lib/ld-linux-aarch64.so.1)
     set(loader_x64 /lib64/ld-linux-x86-64.so.2)
     list(APPEND runtime "-Wl,--dynamic-linker=${loader_${machine}}")
-  elseif(C_RUNTIME STREQUAL "system")
+  else()
     # The loader of this machine may be older than the glibc of the sysroot, or
     # missing, as on NixOS. A program that stays here uses the one of its glibc.
     file(GLOB loader "${CMAKE_SYSROOT}/usr/lib/ld-linux-*.so.*")
@@ -138,7 +105,7 @@ set(CMAKE_CXX_COMPILER
 # CMake keeps the compiler of the first configuration, with its flags, and objects
 # of two toolchains do not mix.
 if(TOOLCHAIN AND NOT TOOLCHAIN STREQUAL "${CMAKE_CXX_COMPILER}")
-  message(FATAL_ERROR "The toolchain, PLATFORM, or C_RUNTIME has changed. Configure again with `cmake --fresh`.")
+  message(FATAL_ERROR "The toolchain or PLATFORM has changed. Configure again with `cmake --fresh`.")
 endif()
 
 set(TOOLCHAIN "${CMAKE_CXX_COMPILER}" CACHE INTERNAL "The compiler that this directory was configured with")

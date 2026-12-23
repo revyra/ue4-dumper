@@ -34,19 +34,18 @@ cmake --build --preset windows-x64
 
 The platforms are `linux-arm64`, `linux-x64`, `windows-arm64`, `windows-x64`, and on a Mac `macos-arm64` and `macos-x64`. The last one has no sanitizers and no `__builtin_available`. `nix build .#windows-x64` builds a platform without a shell, and `nix flake check` builds and tests the project.
 
-On Linux ship what the `linux-*` presets build. `debug` and `release` make programs for the machine at hand, which take their loader from the Nix store. `linux-arm64-static` and `linux-x64-static` make programs that need nothing of the distribution. They have a shell of their own, `nix develop .#static`, whose first entry takes minutes: it builds libc++ for musl, which the binary cache does not have. `android-arm64` and `android-x64` need the NDK: accept its license in `flake.nix` and enter `nix develop .#android`.
+On Linux ship what the `linux-*` presets build. `debug` and `release` make programs for the machine at hand, which take their loader from the Nix store.
 
 ## Options
 
-Each is set when a preset is configured, as in `cmake --preset release -D RTTI=OFF`. A changed `C_RUNTIME` needs `--fresh` as well.
+Each is set when a preset is configured, as in `cmake --preset release -D RTTI=OFF`.
 
 | Option | Default | Effect |
 |---|---|---|
-| `C_RUNTIME` | `system` | `static` puts musl into the program, on Linux only. `none` leaves the C runtime out, on Linux and Windows |
 | `EXCEPTIONS`, `RTTI` | `ON` | `OFF` compiles without them |
 | `HARDEN` | `ON` | The checks of libc++, the stack protector, and on Linux those of glibc and of the loader |
 | `TRIM` | `ON` | Drops unreached code, data, and symbols from what ships |
-| `SANITIZE` | empty | Sanitizers, such as `address,undefined`. They need the C runtime of the system |
+| `SANITIZE` | empty | Sanitizers, such as `address,undefined` |
 | `LINK_MAP` | `OFF` | Writes `build/<preset>/<target>.map`: what a program holds, and from which library |
 
 `CMAKE_CXX_FLAGS` and `CMAKE_EXE_LINKER_FLAGS` add any other flag. They come before the flags of the options, so an option turns its own flags off. CMake also has `CMAKE_INTERPROCEDURAL_OPTIMIZATION`, `CMAKE_COMPILE_WARNING_AS_ERROR`, `CMAKE_LINKER_TYPE`, and `CMAKE_OSX_DEPLOYMENT_TARGET`.
@@ -55,11 +54,11 @@ Each is set when a preset is configured, as in `cmake --preset release -D RTTI=O
 
 The linker takes from a runtime only what the program reaches, so its size follows from what the code uses. A program that prints one line, in KiB for x86-64:
 
-| Printed with | Linux | Linux, `static` | Windows |
-|---|---|---|---|
-| `std::puts` | 4 | 9 | 9 |
-| `std::to_chars` and `std::puts` | 227 | 44 | 36 |
-| `std::cout` | 486 | 368 | 446 |
-| `std::println` | 676 | 560 | 648 |
+| Printed with | Linux | Windows |
+|---|---|---|
+| `std::puts` | 4 | 9 |
+| `std::to_chars` and `std::puts` | 227 | 36 |
+| `std::cout` | 486 | 446 |
+| `std::println` | 676 | 648 |
 
-A static program becomes the smaller one as soon as it uses more of libc++, which is built here for it and reports an exception that nobody caught by its mangled name. Profiling and coverage need the `system` runtime. On Linux `apps/cli` needs glibc 2.34 or newer, a program with `std::println` needs 2.38, and with `static` neither needs any. With `none` a program defines its entry point, `_start` or `mainCRTStartup`, and `memcpy`, `memmove`, `memset`, `memcmp`, and `strlen`. The layers of this project then make a program of 2 to 4 KiB. `apps/cli` itself does not link that way, because it prints through the C runtime.
+On Linux `apps/cli` needs glibc 2.34 or newer, and a program with `std::println` needs 2.38.

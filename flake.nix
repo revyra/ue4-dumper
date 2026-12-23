@@ -8,10 +8,6 @@
     let
       inherit (nixpkgs) lib;
 
-      # The NDK is under the license of the Android SDK. Setting this to true
-      # accepts it and adds the shell `android`.
-      acceptAndroidLicense = false;
-
       # The hosts, and the platform that each of them is. nixpkgs no longer runs
       # on Intel Macs, which remain a target: `macos-x64`.
       hosts = {
@@ -40,10 +36,7 @@
           };
 
           # The directory that build/cmake/toolchain.cmake finds the platforms in.
-          platformsWhere =
-            predicate: pkgs.linkFarm "platforms" (lib.filterAttrs (name: _: predicate name) platforms);
-
-          isStatic = lib.hasSuffix "-static";
+          platformsOf = names: pkgs.linkFarm "platforms" (lib.getAttrs names platforms);
 
           # Clang comes without the wrapper of nixpkgs, which adds flags that no
           # file of the project shows.
@@ -90,7 +83,7 @@
 
               nativeBuildInputs = tools;
               nativeCheckInputs = [ pkgs.doctest ];
-              PLATFORMS = platformsWhere (name: name == platform);
+              PLATFORMS = platformsOf [ platform ];
 
               configurePhase = ''
                 runHook preConfigure
@@ -132,31 +125,8 @@
           checks.default = nativePackage;
 
           devShells = {
-            default = shell { PLATFORMS = platformsWhere (name: name == native); };
-            cross = shell { PLATFORMS = platformsWhere (name: !isStatic name); };
-
-            # The first entry builds libc++ for musl, which takes minutes, so the
-            # other shells do without it.
-            static = shell { PLATFORMS = platformsWhere isStatic; };
-          }
-          // lib.optionalAttrs acceptAndroidLicense {
-            android =
-              let
-                inherit
-                  (import nixpkgs {
-                    system = host;
-
-                    config = {
-                      allowUnfree = true;
-                      android_sdk.accept_license = true;
-                    };
-                  })
-                  androidenv
-                  ;
-
-                inherit (androidenv.composeAndroidPackages { includeNDK = true; }) ndk-bundle;
-              in
-              shell { ANDROID_NDK_ROOT = "${ndk-bundle}/libexec/android-sdk/ndk-bundle"; };
+            default = shell { PLATFORMS = platformsOf [ native ]; };
+            cross = shell { PLATFORMS = platformsOf (lib.attrNames platforms); };
           };
 
           formatter = pkgs.nixfmt-tree;
