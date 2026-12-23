@@ -101,47 +101,69 @@ namespace {
     };
   }
 
+  using Clock = std::chrono::steady_clock;
+
+  // Writes a dump that was started at `started`, and reports it. False when
+  // the file could not be written.
+  auto write( dumper::Dump const &dump, sdk::MainImage const &image,
+              Clock::time_point started ) -> bool {
+    auto const place = save(
+      dumper::to_json( dump, { .name = image.name, .uuid = image.uuid } ),
+      image.name );
+
+    if ( !place ) {
+      report( "the dump could not be written to the temporary directory" );
+
+      return false;
+    }
+
+    report( "{} classes, {} structs, {} functions, and {} enums of {} objects "
+            "are in {}; {} objects could not be read; it took {}",
+            dump.classes.size( ), dump.structs.size( ), dump.functions.size( ),
+            dump.enums.size( ), dump.objects, place->string( ), dump.unreadable,
+            std::chrono::duration_cast< std::chrono::milliseconds >(
+              Clock::now( ) - started ) );
+
+    return true;
+  }
+
   // Dumps, and dumps again whenever the engine has other types than the file
   // says: the engine goes on loading them long after its startup. Returns when
-  // the engine can no longer be read, or the file not be written.
+  // the first dump finds another engine than the layout describes, or when the
+  // file cannot be written.
   auto watch( dumper::Engine const &engine, sdk::MainImage const &image )
     -> void {
-    using std::chrono::steady_clock;
-
     constexpr std::chrono::seconds pause { 10 };
 
     std::optional< Counts > written;
+    bool                    answers = true;
 
     while ( true ) {
-      auto const started = steady_clock::now( );
+      auto const started = Clock::now( );
       auto const read    = dumper::dump( engine );
 
-      if ( !read ) {
+      if ( !read && !written ) {
         report( "this is not the engine that the layout describes: {}",
                 dumper::describe( read.error( ) ) );
 
         return;
       }
 
-      if ( counts_of( *read ) != written ) {
-        auto const place = save(
-          dumper::to_json( *read, { .name = image.name, .uuid = image.uuid } ),
-          image.name );
+      // An engine that was read before is the one that the layout describes.
+      // When it stops answering it is busy with itself, as it is when it shuts
+      // down and gives all of its objects up.
+      if ( !read && answers ) {
+        report(
+          "the engine cannot be read for now: {}; the file stays as it is",
+          dumper::describe( read.error( ) ) );
+      }
 
-        if ( !place ) {
-          report( "the dump could not be written to the temporary directory" );
+      answers = read.has_value( );
 
+      if ( read && counts_of( *read ) != written ) {
+        if ( !write( *read, image, started ) ) {
           return;
         }
-
-        report(
-          "{} classes, {} structs, {} functions, and {} enums of {} objects "
-          "are in {}; {} objects could not be read; it took {}",
-          read->classes.size( ), read->structs.size( ), read->functions.size( ),
-          read->enums.size( ), read->objects, place->string( ),
-          read->unreadable,
-          std::chrono::duration_cast< std::chrono::milliseconds >(
-            steady_clock::now( ) - started ) );
 
         written = counts_of( *read );
       }
