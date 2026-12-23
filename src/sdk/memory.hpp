@@ -2,11 +2,13 @@
 
 #include "utils/bytes.hpp"
 
+#include <algorithm>
 #include <array>
 #include <cstddef>
 #include <cstdint>
 #include <optional>
 #include <span>
+#include <utility>
 #include <vector>
 
 // The memory of the process that the library is in. The engine changes it while
@@ -24,6 +26,32 @@ namespace dumper::sdk {
   // is.
   template < utils::Plain Type, std::size_t Offset >
   struct Field { };
+
+  // Whether the members share no byte and all lie from `first` up to `last`. A
+  // layout is held to this where it is written, so that an offset that was
+  // copied from another member, or a base that grew without the members
+  // behind it, does not compile.
+  template < utils::Plain... Types, std::size_t... Offsets >
+  [[nodiscard]] consteval auto
+    are_apart( std::size_t first, std::size_t last,
+               Field< Types, Offsets >... /*members*/ ) -> bool {
+    using Range = std::pair< std::size_t, std::size_t >;
+
+    std::array ranges {
+      Range { Offsets, Offsets + sizeof( Types ) }
+       ...
+    };
+
+    std::ranges::sort( ranges );
+
+    return ranges.front( ).first >= first && ranges.back( ).second <= last
+        && std::ranges::adjacent_find(
+             ranges,
+             []( Range const &left, Range const &right ) -> bool {
+               return left.second > right.first;
+             } )
+             == ranges.end( );
+  }
 
   // A member of a structure that was copied as a part of a larger range. One
   // that lies outside of the structure does not compile.

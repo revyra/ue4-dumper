@@ -2,6 +2,7 @@
 
 #include "sdk/unreal.hpp"
 
+#include <algorithm>
 #include <array>
 #include <cstdint>
 #include <optional>
@@ -111,6 +112,57 @@ namespace dumper::sdk::unreal::known {
     // of the program.
     std::span< Constant const > first;
   };
+
+  // What a row must be to ask for anything: the tables are held to these where
+  // they end, so that a row that would pass every engine does not compile.
+  constexpr auto is_path( std::string_view text ) -> bool {
+    return text.starts_with( "/Script/" ) && text.contains( '.' );
+  }
+
+  constexpr auto is_member_row( Member const &row ) -> bool {
+    return !row.name.empty( ) && !row.type.empty( )
+        && ( !row.target || is_path( *row.target ) )
+        && ( !row.inner || !row.inner->type.empty( ) );
+  }
+
+  // Whether the members that state where they are come one behind the other
+  // and end within the size.
+  constexpr auto are_in_place( std::span< Member const >     members,
+                               std::optional< std::int32_t > size ) -> bool {
+    std::int32_t end = 0;
+
+    for ( auto const &member : members ) {
+      if ( !member.offset ) {
+        continue;
+      }
+
+      if ( *member.offset < end ) {
+        return false;
+      }
+
+      end = *member.offset + member.size.value_or( 0 );
+    }
+
+    return !size || end <= *size;
+  }
+
+  constexpr auto is_struct_row( Struct const &row ) -> bool {
+    return is_path( row.path )
+        && ( row.size || row.alignment || row.exact || !row.members.empty( )
+             || row.flags != Flags::unasked )
+        && std::ranges::all_of( row.members, is_member_row )
+        && are_in_place( row.members, row.size );
+  }
+
+  constexpr auto is_function_row( Function const &row ) -> bool {
+    return is_path( row.path ) && ( row.set & row.clear ) == 0
+        && std::ranges::all_of( row.parameters, is_member_row )
+        && are_in_place( row.parameters, std::int32_t { row.parameters_size } );
+  }
+
+  constexpr auto is_enumeration_row( Enumeration const &row ) -> bool {
+    return is_path( row.path ) && !row.first.empty( );
+  }
 
   namespace members {
     // What the engine gives every number by itself.
@@ -236,4 +288,9 @@ namespace dumper::sdk::unreal::known {
                  .first = constants::axis,
                  },
   };
+
+  static_assert( std::ranges::all_of( structs, is_struct_row ) );
+  static_assert( std::ranges::all_of( classes, is_struct_row ) );
+  static_assert( std::ranges::all_of( functions, is_function_row ) );
+  static_assert( std::ranges::all_of( enumerations, is_enumeration_row ) );
 } // namespace dumper::sdk::unreal::known

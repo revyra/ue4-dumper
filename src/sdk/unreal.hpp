@@ -80,7 +80,12 @@ namespace dumper::sdk::unreal {
 
       // The length of the text is what the header has above this many bits.
       inline constexpr unsigned length_shift = 1;
+
+      static_assert( wide < ( 1U << length_shift ) );
+      static_assert( are_apart( 0, text, header ) );
     } // namespace entry
+
+    static_assert( are_apart( 0, blocks, current_block ) );
   } // namespace name_pool
 
   // FUObjectArray: a table of chunks, and in a chunk the items.
@@ -117,7 +122,11 @@ namespace dumper::sdk::unreal {
       // The object is on its way out, and the engine no longer calls it. The
       // meaning of the bit is the one of the published engine.
       inline constexpr std::uint32_t pending_kill = 1U << 29U;
+
+      static_assert( are_apart( 0, size, object, flags ) );
     } // namespace item
+
+    static_assert( are_apart( 0, extent, chunks, capacity, count ) );
   } // namespace object_array
 
   // UObjectBase.
@@ -142,6 +151,10 @@ namespace dumper::sdk::unreal {
     // UClass::CreateDefaultObject allocates it with the flags 0x31, and which
     // of the three bits says so is the published engine.
     inline constexpr std::uint32_t class_default = 0x10;
+
+    // An object starts with the pointer to the functions of its class.
+    static_assert( are_apart( sizeof( Address ), size, flags, index, type, name,
+                              outer ) );
   } // namespace object
 
   // UField. The project reads none of its members.
@@ -165,6 +178,9 @@ namespace dumper::sdk::unreal {
 
     // The constructor of UStruct stores the size that it is given.
     inline constexpr Field< std::int32_t, 0x60 > properties_size;
+
+    static_assert( are_apart( field::size, size, super, properties,
+                              properties_size, alignment ) );
   } // namespace structure
 
   // UFunction.
@@ -190,6 +206,9 @@ namespace dumper::sdk::unreal {
       inline constexpr std::uint32_t event        = 0x0000'0800;
       inline constexpr std::uint32_t script_event = 0x0800'0000;
     } // namespace flag
+
+    static_assert( are_apart( structure::size, size, flags, parameters_size,
+                              native ) );
   } // namespace function
 
   // UEnum. UEnum::GetPrivateStaticClass states the size 0x68.
@@ -207,7 +226,11 @@ namespace dumper::sdk::unreal {
 
       // UEnum::GetValueByName returns it.
       inline constexpr Field< std::int64_t, 0x10 > value;
+
+      static_assert( are_apart( 0, size, name, value ) );
     } // namespace constant
+
+    static_assert( are_apart( field::size, extent, constants, count ) );
   } // namespace enumeration
 
   // FFieldClass. Its constructor stores the name.
@@ -288,6 +311,16 @@ namespace dumper::sdk::unreal {
       inline constexpr Field< std::uint8_t, 0x03 > field_mask;
 
       inline constexpr std::uint8_t whole_byte = 0xFF;
+
+      // The two pointers and the bytes of a flag are of different classes, and
+      // lie in the same bytes.
+      static_assert( are_apart( 0, extent, first, second ) );
+      static_assert( are_apart( 0, extent, byte_offset, byte_mask,
+                                field_mask ) );
     } // namespace tail
+
+    // A property starts with the pointer to the functions of its class.
+    static_assert( are_apart( sizeof( Address ), size, type, next, name, count,
+                              element_size, flags, offset ) );
   } // namespace property
 } // namespace dumper::sdk::unreal

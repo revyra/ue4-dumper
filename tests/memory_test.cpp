@@ -12,6 +12,17 @@
 namespace {
   namespace sdk = dumper::sdk;
 
+  // The check that a layout is held to tells members that share a byte, a
+  // member before the first place, and one that ends behind the last.
+  static_assert( sdk::are_apart( 0, 12, sdk::Field< std::uint64_t, 4 > {},
+                                 sdk::Field< std::uint32_t, 0 > {} ) );
+  static_assert( !sdk::are_apart( 0, 8, sdk::Field< std::uint32_t, 0 > {},
+                                  sdk::Field< std::uint32_t, 2 > {} ) );
+  static_assert( !sdk::are_apart( 4, 16, sdk::Field< std::uint32_t, 0 > {},
+                                  sdk::Field< std::uint32_t, 8 > {} ) );
+  static_assert( !sdk::are_apart( 0, 8, sdk::Field< std::uint32_t, 0 > {},
+                                  sdk::Field< std::uint64_t, 4 > {} ) );
+
   // Two pages, of which the second cannot be read.
   class Pages {
   public:

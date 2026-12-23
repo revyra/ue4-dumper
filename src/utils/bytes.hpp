@@ -3,6 +3,7 @@
 #include <algorithm>
 #include <array>
 #include <bit>
+#include <concepts>
 #include <cstddef>
 #include <optional>
 #include <ranges>
@@ -10,8 +11,14 @@
 #include <type_traits>
 
 namespace dumper::utils {
+  // What may be made of foreign bytes: a type that any bytes are a value of. A
+  // truth value is none, because a byte that is neither 0 nor 1 is no value of
+  // it, and a pointer is none, because it invites the read through it that a
+  // foreign pointer must not get.
   template < typename Type >
-  concept Plain = std::is_trivially_copyable_v< Type >;
+  concept Plain = std::is_trivially_copyable_v< Type >
+               && !std::same_as< std::remove_cv_t< Type >, bool >
+               && !std::is_pointer_v< Type >;
 
   // The object whose representation the bytes are, in the order of this
   // machine.

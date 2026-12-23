@@ -20,6 +20,21 @@ namespace {
   namespace property = dumper::sdk::unreal::property;
 
   using dumper::Difference;
+
+  // The checks that the tables are held to tell a row that asks for nothing
+  // and one that asks for what cannot be.
+  static_assert( !known::is_path( "Vector" ) );
+  static_assert( !known::is_struct_row(
+    known::Struct { .path = "/Script/Game.Hero", .members = {} } ) );
+  static_assert( !known::is_function_row( known::Function {
+    .path            = "/Script/Game.Hero.Jump",
+    .set             = function::flag::native,
+    .clear           = function::flag::native,
+    .parameters_size = 0,
+    .parameters      = {},
+  } ) );
+  static_assert( !known::is_enumeration_row(
+    known::Enumeration { .path = "/Script/Game.Mood", .first = {} } ) );
   using dumper::Property;
 
   template < typename Row >

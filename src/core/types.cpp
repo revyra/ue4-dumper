@@ -10,6 +10,7 @@
 #include <array>
 #include <cstddef>
 #include <cstdint>
+#include <functional>
 #include <optional>
 #include <span>
 #include <string>
@@ -66,6 +67,11 @@ namespace dumper {
         Entry {                  "StructProperty",          Extra::target },
         Entry {              "WeakObjectProperty",          Extra::target },
       };
+
+      // In order, and so each class once: of two rows for one class the
+      // second would never be found.
+      static_assert( std::ranges::is_sorted( table, std::ranges::less_equal {},
+                                             &Entry::first ) );
 
       auto const *const found = std::ranges::find( table, type, &Entry::first );
 
