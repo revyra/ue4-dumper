@@ -3,6 +3,7 @@
 
 #include <algorithm>
 #include <array>
+#include <bit>
 #include <crt_externs.h>
 #include <cstddef>
 #include <cstdint>
@@ -252,7 +253,7 @@ namespace dumper::sdk {
     }
 
     auto const slide
-      = reinterpret_cast< std::uintptr_t >( header ) - commands.text->vmaddr;
+      = std::bit_cast< std::uintptr_t >( header ) - commands.text->vmaddr;
 
     return MainImage {
       .name = file_name( ),
