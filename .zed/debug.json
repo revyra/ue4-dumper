@@ -1,9 +1,12 @@
 [
   {
-    "label": "Debug the program",
+    "label": "Debug the library in the host of the tests",
     "adapter": "CodeLLDB",
     "request": "launch",
-    "program": "$ZED_WORKTREE_ROOT/build/debug/bin/dumper",
+    "program": "$ZED_WORKTREE_ROOT/build/debug/bin/host",
+    "env": {
+      "DYLD_INSERT_LIBRARIES": "$ZED_WORKTREE_ROOT/build/debug/lib/libdumper.dylib"
+    },
     "cwd": "$ZED_WORKTREE_ROOT",
     "build": {
       "command": "nix",

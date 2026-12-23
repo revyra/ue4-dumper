@@ -2,6 +2,14 @@ cmake_minimum_required(VERSION 4.5)
 
 project(dumper VERSION 0.1.0 LANGUAGES CXX)
 
+# The toolchain reaches Linux and Windows, and the sources are written for macOS
+# alone.
+if(NOT APPLE)
+  message(FATAL_ERROR
+    "Only macOS is implemented. A preset of another system configures its toolchain and ends here."
+  )
+endif()
+
 option(BUILD_TESTING "Build the tests" ON)
 
 if(PROJECT_IS_TOP_LEVEL)
@@ -18,20 +26,21 @@ set(CMAKE_CXX_VISIBILITY_PRESET hidden)
 set(CMAKE_VISIBILITY_INLINES_HIDDEN ON)
 set(CMAKE_POSITION_INDEPENDENT_CODE ON)
 set(CMAKE_EXPORT_COMPILE_COMMANDS ON)
+set(CMAKE_LIBRARY_OUTPUT_DIRECTORY "${PROJECT_BINARY_DIR}/lib")
 set(CMAKE_RUNTIME_OUTPUT_DIRECTORY "${PROJECT_BINARY_DIR}/bin")
 
 add_subdirectory(src/utils)
 add_subdirectory(src/sdk)
 add_subdirectory(src/core)
-add_subdirectory(apps/cli)
+add_subdirectory(src/bootstrap)
 
 if(BUILD_TESTING)
   enable_testing()
   add_subdirectory(tests)
 endif()
 
-# What follows holds for each target below apps/, src/, and tests/, and for none of
-# a dependency.
+# What follows holds for each target below src/ and tests/, and for none of a
+# dependency.
 own_targets(targets)
 enforce_layers(${targets})
 

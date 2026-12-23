@@ -12,7 +12,7 @@ function(own_targets result)
 
     list(APPEND directories ${children})
 
-    if(NOT path MATCHES "^(apps|src|tests)(/|$)")
+    if(NOT path MATCHES "^(src|tests)(/|$)")
       continue()
     endif()
 

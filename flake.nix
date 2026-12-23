@@ -73,7 +73,6 @@
                   ./.clang-format
                   ./CMakeLists.txt
                   ./CMakePresets.json
-                  ./apps
                   ./build/cmake
                   ./include
                   ./src
