@@ -1,0 +1,97 @@
+#include "core/names.hpp"
+
+#include "sdk/memory.hpp"
+#include "sdk/unreal.hpp"
+#include "utils/bytes.hpp"
+#include "utils/utf.hpp"
+
+#include <cstddef>
+#include <cstdint>
+#include <format>
+#include <optional>
+#include <ranges>
+#include <span>
+#include <string>
+#include <utility>
+#include <vector>
+
+namespace dumper {
+  namespace {
+    namespace pool  = sdk::unreal::name_pool;
+    namespace entry = sdk::unreal::name_pool::entry;
+
+    using Bytes = std::span< std::byte const >;
+
+    // A text of single bytes holds the first 256 code points, one in a byte.
+    auto widen( Bytes text ) -> std::u16string {
+      return text | std::views::transform( []( std::byte symbol ) -> char16_t {
+               return std::to_integer< char16_t >( symbol );
+             } )
+           | std::ranges::to< std::u16string >( );
+    }
+
+    auto units( Bytes text ) -> std::u16string {
+      return utils::records( text, sizeof( char16_t ) )
+           | std::views::transform( []( Bytes unit ) -> char16_t {
+               return utils::load< char16_t >( unit, 0 ).value_or( u'\0' );
+             } )
+           | std::ranges::to< std::u16string >( );
+    }
+  } // namespace
+
+  auto Names::text( sdk::unreal::Name name ) -> std::optional< std::string > {
+    auto known = texts_.find( name.display );
+
+    if ( known == texts_.end( ) ) {
+      auto read = decode( name.display );
+
+      if ( !read ) {
+        return std::nullopt;
+      }
+
+      known = texts_.emplace( name.display, std::move( *read ) ).first;
+    }
+
+    if ( name.number == 0 ) {
+      return known->second;
+    }
+
+    return std::format( "{}_{}", known->second, name.number - 1 );
+  }
+
+  auto Names::decode( std::uint32_t identifier ) const
+    -> std::optional< std::string > {
+    auto const block = sdk::read(
+      pool_ + pool::blocks
+        + ( sizeof( sdk::Address ) * ( identifier >> pool::shift ) ),
+      sdk::Field< sdk::Address, 0 > {} );
+
+    if ( !block || *block == 0 ) {
+      return std::nullopt;
+    }
+
+    auto const place  = identifier & ( ( 1U << pool::shift ) - 1U );
+    auto const start  = *block + ( pool::stride * place );
+    auto const header = sdk::read( start, entry::header );
+
+    if ( !header ) {
+      return std::nullopt;
+    }
+
+    bool const        wide   = ( *header & entry::wide ) != 0;
+    std::size_t const length = *header >> 1U;
+
+    if ( length > pool::longest ) {
+      return std::nullopt;
+    }
+
+    std::vector< std::byte > text( wide ? length * sizeof( char16_t )
+                                        : length );
+
+    if ( !sdk::read_memory( start + entry::text, text ) ) {
+      return std::nullopt;
+    }
+
+    return utils::to_utf8( wide ? units( text ) : widen( text ) );
+  }
+} // namespace dumper

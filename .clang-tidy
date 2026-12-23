@@ -62,6 +62,9 @@ Checks:
   # It asks for the opposite of misc-use-anonymous-namespace.
   - '-llvm-prefer-static-over-anonymous-namespace'
   - '-llvm-qualified-auto'
+  # A type that nests is read, copied, compared, and written by what calls
+  # itself. The reader bounds the depth.
+  - '-misc-no-recursion'
   - '-readability-identifier-naming'
   - '-readability-magic-numbers'
   - '-readability-operators-representation'

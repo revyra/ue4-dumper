@@ -5,12 +5,6 @@
 
 set(shipped "$<NOT:$<CONFIG:Debug>>")
 
-option(EXCEPTIONS "Let C++ code throw" ON)
-
-if(NOT EXCEPTIONS)
-  add_compile_options(-fno-exceptions)
-endif()
-
 option(RTTI "Keep the types that dynamic_cast and typeid ask for" ON)
 
 if(NOT RTTI)

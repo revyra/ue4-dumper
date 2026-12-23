@@ -1,0 +1,144 @@
+#pragma once
+
+#include <cstddef>
+#include <cstdint>
+#include <expected>
+#include <optional>
+#include <string>
+#include <string_view>
+#include <vector>
+
+// What the reflection of the engine says about its types, read out of the
+// process that the engine runs in. An object is named by its path: its own name
+// behind those of the objects around it, outermost first, with a dot between.
+namespace dumper {
+  // Where the engine keeps its state in this process.
+  struct Engine {
+    // The array of all objects, and the pool of all names.
+    std::uintptr_t objects = 0;
+    std::uintptr_t names   = 0;
+
+    // What the loader added to each address of the file. An address of code is
+    // dumped without it, so that it is the one a disassembler shows.
+    std::uintptr_t slide = 0;
+  };
+
+  // The bits of a flag in the byte that holds it.
+  struct Bit {
+    std::uint8_t byte = 0;
+    std::uint8_t mask = 0;
+
+    friend auto operator== ( Bit const &, Bit const & ) -> bool = default;
+  };
+
+  struct Property {
+    std::string name;
+
+    // The class of the property, such as IntProperty.
+    std::string type;
+
+    // Where an object keeps the property, how large one element is, and how
+    // many elements there are.
+    std::int32_t offset = 0;
+    std::int32_t size   = 0;
+    std::int32_t count  = 0;
+
+    std::uint64_t flags = 0;
+
+    // The path of what the type names: a class, a struct, an enumeration, or
+    // the function that a delegate calls. Empty when it names nothing.
+    std::string target;
+
+    // The path of the class that a property of classes is limited to.
+    std::string meta;
+
+    // Of a flag only.
+    std::optional< Bit > bit;
+
+    // The element of a container, the key and the value of a map, or the
+    // integer under an enumeration.
+    std::vector< Property > inner;
+
+    friend auto operator== ( Property const &, Property const & ) -> bool
+      = default;
+  };
+
+  // A class or a struct.
+  struct Struct {
+    std::string path;
+
+    // The path of the struct that this one extends. Empty when it extends none.
+    std::string super;
+
+    std::int32_t size      = 0;
+    std::int32_t alignment = 0;
+
+    std::vector< Property > properties;
+  };
+
+  struct Function {
+    std::string   path;
+    std::uint32_t flags = 0;
+
+    // The address in the file of the code that the engine calls. Zero when the
+    // function has none.
+    std::uintptr_t native = 0;
+
+    // The size of the block that holds the parameters and the result.
+    std::uint16_t parameters_size = 0;
+
+    std::vector< Property > parameters;
+  };
+
+  struct Constant {
+    std::string  name;
+    std::int64_t value = 0;
+  };
+
+  struct Enum {
+    std::string             path;
+    std::vector< Constant > constants;
+  };
+
+  struct Dump {
+    std::vector< Struct >   classes;
+    std::vector< Struct >   structs;
+    std::vector< Function > functions;
+    std::vector< Enum >     enums;
+
+    // How many objects were read, and how many were given up: those that the
+    // array names and that are not there, those whose class cannot be told,
+    // and the types that could not be read to their end or that changed while
+    // they were read. The engine runs while it is read.
+    std::size_t objects    = 0;
+    std::size_t unreadable = 0;
+  };
+
+  enum class DumpError : std::uint8_t {
+    objects_unreadable,
+    class_of_classes_missing,
+    core_class_missing,
+    inheritance_differs,
+    sizes_differ,
+    properties_differ,
+  };
+
+  // Reads the types of the engine. Before that it compares what it knows of
+  // the layout of the engine with the first classes of every engine, and
+  // refuses a process that differs: its dump would be made of noise.
+  [[nodiscard]] auto dump( Engine const &engine )
+    -> std::expected< Dump, DumpError >;
+
+  // Says in a sentence what the layout of the engine differed in.
+  [[nodiscard]] auto describe( DumpError error ) -> std::string_view;
+
+  // The program that a dump was taken from.
+  struct Source {
+    std::string_view name;
+    std::string_view uuid;
+  };
+
+  // The dump as one JSON document. docs/readme.md describes it.
+  [[nodiscard]] auto to_json( Dump const &dump, Source const &source )
+    -> std::string;
+} // namespace dumper

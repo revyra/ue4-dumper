@@ -1,0 +1,5 @@
+---
+InheritParentConfig: true
+Checks:
+  # The world is addressed as an engine is, by numbers, and written through them.
+  - '-performance-no-int-to-ptr'

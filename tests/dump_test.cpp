@@ -1,0 +1,438 @@
+#include "core/dump.hpp"
+#include "fake/world.hpp"
+#include "sdk/memory.hpp"
+#include "sdk/unreal.hpp"
+
+#include <algorithm>
+#include <array>
+#include <cstddef>
+#include <cstdint>
+#include <doctest/doctest.h>
+#include <expected>
+#include <string>
+#include <string_view>
+#include <utility>
+#include <vector>
+
+namespace {
+  namespace unreal = dumper::sdk::unreal;
+  namespace tail   = dumper::sdk::unreal::property::tail;
+
+  using dumper::Dump;
+  using dumper::DumpError;
+  using dumper::fake::put;
+  using dumper::fake::World;
+  using dumper::sdk::Address;
+
+  // A world, and the memory that its two globals are in.
+  class Engine {
+  public:
+    [[nodiscard]] auto world( ) -> World & {
+      return world_;
+    }
+
+    [[nodiscard]] auto core( ) const -> World::Core const & {
+      return world_.core( );
+    }
+
+    [[nodiscard]] auto roots( std::uintptr_t slide = 0 ) const
+      -> dumper::Engine {
+      return {
+        .objects = reinterpret_cast< Address >( objects_.data( ) ),
+        .names   = reinterpret_cast< Address >( names_.data( ) ),
+        .slide   = slide,
+      };
+    }
+
+    [[nodiscard]] auto dump( ) const -> Dump {
+      auto read = dumper::dump( roots( ) );
+
+      REQUIRE( read.has_value( ) );
+
+      return std::move( read ).value( );
+    }
+
+  private:
+    std::array< std::byte, unreal::object_array::size > objects_ {};
+    std::array< std::byte, World::names_size >          names_ {};
+    World world_ { objects_, names_ };
+  };
+
+  template < typename Type >
+  auto find( std::vector< Type > const &items, std::string_view path )
+    -> Type const & {
+    auto const found = std::ranges::find( items, path, &Type::path );
+
+    REQUIRE( found != items.end( ) );
+
+    return *found;
+  }
+
+  template < typename Type >
+  auto has( std::vector< Type > const &items, std::string_view path ) -> bool {
+    return std::ranges::contains( items, path, &Type::path );
+  }
+
+  // A class of the first package that extends Object and adds nothing.
+  auto add_class( Engine &engine, std::string_view name ) -> Address {
+    auto const core = engine.core( );
+
+    return engine.world( ).add_struct( core.type, name, core.package,
+                                       core.object, 0x30 );
+  }
+
+  // Where the class of a property keeps what the others do not have.
+  auto behind( Address property ) -> Address {
+    return property + unreal::property::size;
+  }
+} // namespace
+
+TEST_CASE( "the first classes of an engine are dumped" ) {
+  Engine const engine;
+  auto const   dump = engine.dump( );
+
+  CHECK( dump.classes.size( ) == 8 );
+  CHECK( dump.structs.size( ) == 1 );
+  CHECK( dump.functions.empty( ) );
+  CHECK( dump.enums.empty( ) );
+  CHECK( dump.objects == 10 );
+  CHECK( dump.unreadable == 0 );
+
+  auto const &object = find( dump.classes, "/Script/CoreUObject.Object" );
+
+  CHECK( object.super.empty( ) );
+  CHECK( object.size == 0x30 );
+  CHECK( object.properties.empty( ) );
+  CHECK( find( dump.classes, "/Script/CoreUObject.Class" ).super
+         == "/Script/CoreUObject.Struct" );
+
+  auto const &vector = find( dump.structs, "/Script/CoreUObject.Vector" );
+
+  REQUIRE( vector.properties.size( ) == 3 );
+  CHECK( vector.size == 12 );
+
+  auto const &second = vector.properties.at( 1 );
+
+  CHECK( second.name == "Y" );
+  CHECK( second.type == "FloatProperty" );
+  CHECK( second.offset == 4 );
+  CHECK( second.size == 4 );
+  CHECK( second.count == 1 );
+  CHECK( second.target.empty( ) );
+  CHECK( second.inner.empty( ) );
+  CHECK_FALSE( second.bit.has_value( ) );
+}
+
+TEST_CASE( "a property names what its type refers to" ) {
+  Engine     engine;
+  auto      &world = engine.world( );
+  auto const core  = engine.core( );
+
+  auto const package = world.add_package( "/Script/Game" );
+  auto const hero
+    = world.add_struct( core.type, "Hero", package, core.object, 0x80 );
+  auto const mood = world.add_enum( "Mood", package, {} );
+
+  put( behind( world.add_property( hero, "ObjectProperty", "Rival", 0x30, 8 ) ),
+       tail::first, hero );
+
+  auto const kind
+    = world.add_property( hero, "ClassProperty", "Kind", 0x38, 8 );
+
+  put( behind( kind ), tail::first, core.type );
+  put( behind( kind ), tail::second, hero );
+  put(
+    behind( world.add_property( hero, "StructProperty", "Place", 0x40, 12 ) ),
+    tail::first, core.vector );
+
+  auto const tags
+    = world.add_property( hero, "ArrayProperty", "Tags", 0x50, 16 );
+
+  put( behind( tags ), tail::first,
+       world.make_property( "NameProperty", "Tags", 0, 12 ) );
+
+  auto const moods
+    = world.add_property( hero, "MapProperty", "Moods", 0x60, 80 );
+  auto const value = world.make_property( "EnumProperty", "Moods", 0, 1 );
+
+  put( behind( moods ), tail::first,
+       world.make_property( "IntProperty", "Moods_Key", 0, 4 ) );
+  put( behind( moods ), tail::second, value );
+  put( behind( value ), tail::first,
+       world.make_property( "ByteProperty", "UnderlyingType", 0, 1 ) );
+  put( behind( value ), tail::second, mood );
+
+  auto const alive
+    = world.add_property( hero, "BoolProperty", "Alive", 0x78, 1 );
+
+  put( behind( alive ), tail::byte_offset, 0 );
+  put( behind( alive ), tail::byte_mask, 0x04 );
+
+  auto const  dump = engine.dump( );
+  auto const &read = find( dump.classes, "/Script/Game.Hero" );
+
+  REQUIRE( read.properties.size( ) == 6 );
+  CHECK( read.super == "/Script/CoreUObject.Object" );
+  CHECK( read.properties.at( 0 ).target == "/Script/Game.Hero" );
+  CHECK_FALSE( read.properties.at( 0 ).bit.has_value( ) );
+  CHECK( read.properties.at( 1 ).target == "/Script/CoreUObject.Class" );
+  CHECK( read.properties.at( 1 ).meta == "/Script/Game.Hero" );
+  CHECK( read.properties.at( 2 ).target == "/Script/CoreUObject.Vector" );
+
+  auto const &array = read.properties.at( 3 );
+
+  REQUIRE( array.inner.size( ) == 1 );
+  CHECK( array.inner.front( ).type == "NameProperty" );
+
+  auto const &map = read.properties.at( 4 );
+
+  REQUIRE( map.inner.size( ) == 2 );
+  CHECK( map.inner.front( ).type == "IntProperty" );
+  CHECK( map.inner.back( ).target == "/Script/Game.Mood" );
+  REQUIRE( map.inner.back( ).inner.size( ) == 1 );
+  CHECK( map.inner.back( ).inner.front( ).type == "ByteProperty" );
+
+  CHECK( read.properties.at( 5 ).bit
+         == dumper::Bit { .byte = 0, .mask = 0x04 } );
+}
+
+TEST_CASE( "a function is dumped with the address that its file has" ) {
+  Engine     engine;
+  auto      &world = engine.world( );
+  auto const core  = engine.core( );
+
+  auto const jump
+    = world.add_struct( core.function, "Jump", core.object, 0, 0 );
+
+  world.add_property( jump, "FloatProperty", "Height", 0, 4 );
+  world.add_struct( core.function, "Idle", core.object, 0, 0 );
+  put( jump, unreal::function::flags, 0x0400 );
+  put( jump, unreal::function::parameters_size, 4 );
+  put( jump, unreal::function::native, 0x1'0000'5000 );
+
+  auto const dump = dumper::dump( engine.roots( 0x4000 ) );
+
+  REQUIRE( dump.has_value( ) );
+
+  auto const &functions = dump.value( ).functions;
+  auto const &read      = find( functions, "/Script/CoreUObject.Object.Jump" );
+
+  CHECK( read.flags == 0x0400 );
+  CHECK( read.native == 0x1'0000'1000 );
+  CHECK( read.parameters_size == 4 );
+  REQUIRE( read.parameters.size( ) == 1 );
+  CHECK( read.parameters.front( ).name == "Height" );
+  CHECK( find( functions, "/Script/CoreUObject.Object.Idle" ).native == 0 );
+}
+
+TEST_CASE( "an enumeration is dumped with its constants" ) {
+  Engine engine;
+
+  constexpr std::array constants {
+    World::Constant {  "Mood::Calm",   0 },
+    World::Constant { "Mood::Angry",  -5 },
+    World::Constant {   "Mood::MAX", 255 },
+  };
+
+  engine.world( ).add_enum( "Mood", engine.core( ).package, constants );
+
+  auto const  dump = engine.dump( );
+  auto const &read = find( dump.enums, "/Script/CoreUObject.Mood" );
+
+  REQUIRE( read.constants.size( ) == 3 );
+  CHECK( read.constants.at( 1 ).name == "Mood::Angry" );
+  CHECK( read.constants.at( 1 ).value == -5 );
+  CHECK( read.constants.at( 2 ).value == 255 );
+}
+
+TEST_CASE( "a name has its number behind it, and may be UTF-16" ) {
+  Engine     engine;
+  auto      &world = engine.world( );
+  auto const core  = engine.core( );
+
+  auto numbered = world.name( "Hero" );
+
+  numbered.number = 3;
+
+  world.add_object( core.type, numbered, core.package, 0x200 );
+  world.add_object( core.type, world.name( u"\u0416\u0438\u0432" ),
+                    core.package, 0x200 );
+
+  auto const dump = engine.dump( );
+
+  CHECK( has( dump.classes, "/Script/CoreUObject.Hero_2" ) );
+  CHECK( has( dump.classes, "/Script/CoreUObject.\xD0\x96\xD0\xB8\xD0\xB2" ) );
+}
+
+TEST_CASE( "what cannot be read is counted and left out" ) {
+  Engine     engine;
+  auto      &world = engine.world( );
+  auto const core  = engine.core( );
+
+  auto const torn
+    = world.add_struct( core.type, "Torn", core.package, core.object, 0x30 );
+  auto const gone
+    = world.add_struct( core.type, "Gone", core.package, core.object, 0x30 );
+
+  // A pointer into the first page, which no process has mapped.
+  put( torn, unreal::structure::properties, 0x10 );
+  world.kill( gone );
+  world.add_item( 0x10 );
+
+  auto const dump = engine.dump( );
+
+  // The class that is torn and the object that is not there are counted. The
+  // one that the engine marked is no object any more.
+  CHECK( dump.unreadable == 2 );
+  CHECK( dump.objects == 11 );
+  CHECK_FALSE( has( dump.classes, "/Script/CoreUObject.Torn" ) );
+  CHECK_FALSE( has( dump.classes, "/Script/CoreUObject.Gone" ) );
+}
+
+TEST_CASE( "an object that is around itself is left out" ) {
+  Engine     engine;
+  auto const inside = add_class( engine, "Inside" );
+
+  put( inside, unreal::object::outer, inside );
+
+  CHECK( engine.dump( ).unreadable == 1 );
+}
+
+TEST_CASE( "a struct whose properties go in a ring is left out" ) {
+  Engine     engine;
+  auto const ring = engine.world( ).add_property( add_class( engine, "Ring" ),
+                                                  "IntProperty", "A", 0, 4 );
+
+  put( ring, unreal::property::next, ring );
+
+  CHECK( engine.dump( ).unreadable == 1 );
+}
+
+TEST_CASE( "a property that is inside itself is left out" ) {
+  Engine     engine;
+  auto const list = engine.world( ).add_property( add_class( engine, "Nest" ),
+                                                  "ArrayProperty", "A", 0, 16 );
+
+  put( behind( list ), tail::first, list );
+
+  CHECK( engine.dump( ).unreadable == 1 );
+}
+
+TEST_CASE( "a struct that extends itself is dumped as it is" ) {
+  Engine     engine;
+  auto const self = add_class( engine, "Self" );
+
+  put( self, unreal::structure::super, self );
+
+  auto const dump = engine.dump( );
+
+  CHECK( dump.unreadable == 0 );
+  CHECK( find( dump.classes, "/Script/CoreUObject.Self" ).super
+         == "/Script/CoreUObject.Self" );
+}
+
+TEST_CASE( "an engine of another layout is refused" ) {
+  Engine     engine;
+  auto const core = engine.core( );
+
+  SUBCASE( "no array of objects" ) {
+    CHECK( dumper::dump( { .objects = 0x10, .names = 0, .slide = 0 } )
+           == std::unexpected( DumpError::objects_unreadable ) );
+  }
+
+  SUBCASE( "no class that is its own class" ) {
+    put( core.type, unreal::object::type, core.object );
+
+    CHECK( dumper::dump( engine.roots( ) )
+           == std::unexpected( DumpError::class_of_classes_missing ) );
+  }
+
+  SUBCASE( "a first class under another name" ) {
+    put( core.field, unreal::object::name, engine.world( ).name( "Other" ) );
+
+    CHECK( dumper::dump( engine.roots( ) )
+           == std::unexpected( DumpError::core_class_missing ) );
+  }
+
+  SUBCASE( "a first class that extends another" ) {
+    put( core.function, unreal::structure::super, core.field );
+
+    CHECK( dumper::dump( engine.roots( ) )
+           == std::unexpected( DumpError::inheritance_differs ) );
+  }
+
+  SUBCASE( "an object of another size" ) {
+    put( core.object, unreal::structure::properties_size, 0x28 );
+
+    CHECK( dumper::dump( engine.roots( ) )
+           == std::unexpected( DumpError::sizes_differ ) );
+  }
+
+  SUBCASE( "a struct of another size" ) {
+    put( core.vector, unreal::structure::properties_size, 16 );
+
+    CHECK( dumper::dump( engine.roots( ) )
+           == std::unexpected( DumpError::properties_differ ) );
+  }
+
+  SUBCASE( "a property somewhere else" ) {
+    auto const first
+      = dumper::sdk::read( core.vector, unreal::structure::properties );
+    auto const second
+      = dumper::sdk::read( first.value_or( 0 ), unreal::property::next );
+
+    REQUIRE( second.has_value( ) );
+    put( second.value_or( 0 ), unreal::property::offset, 5 );
+
+    CHECK( dumper::dump( engine.roots( ) )
+           == std::unexpected( DumpError::properties_differ ) );
+  }
+}
+
+TEST_CASE( "a dump is one JSON document" ) {
+  Dump dump;
+
+  dump.objects = 3;
+  dump.classes.push_back( {
+    .path       = "/Script/Game.Hero",
+    .super      = {},
+    .size       = 64,
+    .alignment  = 8,
+    .properties = { {
+      .name   = "Alive",
+      .type   = "BoolProperty",
+      .offset = 48,
+      .size   = 1,
+      .count  = 1,
+      .flags  = 0x1'0000'0005,
+      .target = {},
+      .meta   = {},
+      .bit    = dumper::Bit { .byte = 0, .mask = 4 },
+      .inner  = {},
+    }, },
+  } );
+  dump.functions.push_back( {
+    .path            = "/Script/Game.Hero.Jump",
+    .flags           = 0x400,
+    .native          = 0x1'0000'1000,
+    .parameters_size = 0,
+    .parameters      = {},
+  } );
+  dump.enums.push_back( {
+    .path      = "/Script/Game.Mood",
+    .constants = { { .name = "Calm", .value = -1 } },
+  } );
+
+  CHECK(
+    dumper::to_json( dump, { .name = "Game", .uuid = {} } )
+    == R"({"image":{"name":"Game","uuid":null},"objects":3,"unreadable":0,)"
+       R"("classes":[{"path":"/Script/Game.Hero","super":null,"size":64,)"
+       R"("alignment":8,"properties":[{"name":"Alive","type":"BoolProperty",)"
+       R"("offset":48,"size":1,"count":1,"flags":"0x100000005",)"
+       R"("bit":{"byte":0,"mask":4}}]}],"structs":[],)"
+       R"("functions":[{"path":"/Script/Game.Hero.Jump","flags":"0x400",)"
+       R"("native":"0x100001000","parameters_size":0,"parameters":[]}],)"
+       R"("enums":[{"path":"/Script/Game.Mood",)"
+       R"("constants":[{"name":"Calm","value":-1}]}]})"
+       "\n" );
+}

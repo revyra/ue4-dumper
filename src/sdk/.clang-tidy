@@ -1,5 +1,9 @@
 ---
 InheritParentConfig: true
 Checks:
+  # A header of the system declares a member of a format as a union.
+  - '-cppcoreguidelines-pro-type-union-access'
+  # A call of the system takes its arguments as C does.
+  - '-cppcoreguidelines-pro-type-vararg'
   # A system names one header, such as windows.h, and declares in many others.
   - '-misc-include-cleaner'

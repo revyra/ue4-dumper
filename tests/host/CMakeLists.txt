@@ -2,3 +2,4 @@
 add_executable(host host.cpp)
 
 add_dependencies(host bootstrap)
+target_link_libraries(host PRIVATE fake sdk)

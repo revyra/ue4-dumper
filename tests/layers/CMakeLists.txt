@@ -7,5 +7,5 @@ target_link_libraries(upward PRIVATE utils)
 add_test(NAME layers COMMAND "${CMAKE_COMMAND}" --build "${PROJECT_BINARY_DIR}" --target upward)
 
 set_tests_properties(layers PROPERTIES
-  PASS_REGULAR_EXPRESSION "module upward does not directly depend on a module exporting 'sdk/formats.hpp'"
+  PASS_REGULAR_EXPRESSION "module upward does not directly depend on a module exporting 'sdk/unreal.hpp'"
 )

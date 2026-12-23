@@ -1,34 +1,47 @@
 find_package(doctest REQUIRED)
 
-add_executable(unit image_test.cpp)
+add_subdirectory(fake)
+add_subdirectory(host)
+add_subdirectory(layers)
 
-target_link_libraries(unit PRIVATE core doctest::doctest)
+add_executable(unit dump_test.cpp main.cpp memory_test.cpp utils_test.cpp)
 
-if(NOT EXCEPTIONS)
-  target_compile_definitions(unit PRIVATE DOCTEST_CONFIG_NO_EXCEPTIONS_BUT_WITH_ALL_ASSERTS)
-endif()
+target_link_libraries(unit PRIVATE core fake sdk utils doctest::doctest)
 
 add_test(NAME unit COMMAND unit)
 
-# The loader inserts the library into the host, and its initializer reads its own
-# headers. A library that does not load, or one built for a wrong platform, shows
-# here.
-set(machine_arm64 arm64)
-set(machine_x86_64 x86-64)
+# The loader inserts the library into the host, the library finds the engine of
+# the host by its symbols, and it leaves its dump where a process keeps what is
+# temporary. The host ends well only when the dump is there, `output` reads the
+# dump, and `unread` is the host with nobody to read what the library reports:
+# a write into such a pipe ends a process that does not expect it.
+foreach(run IN ITEMS load unread)
+  set(output_${run} "${CMAKE_CURRENT_BINARY_DIR}/${run}")
 
-add_subdirectory(host)
+  file(MAKE_DIRECTORY "${output_${run}}")
+endforeach()
 
 add_test(NAME load COMMAND host)
-
-set_tests_properties(load PROPERTIES
-  ENVIRONMENT "DYLD_INSERT_LIBRARIES=$<TARGET_FILE:bootstrap>"
-  PASS_REGULAR_EXPRESSION "^Mach-O ${machine_${CMAKE_OSX_ARCHITECTURES}}\n$"
+add_test(NAME output
+  COMMAND "${CMAKE_COMMAND}" -D "dump=${output_load}/dumper-host.json" -P "${CMAKE_CURRENT_SOURCE_DIR}/output.cmake"
+)
+# The reader is gone before the host starts, and the status is the one of the host.
+add_test(NAME unread
+  COMMAND bash -c "set -o pipefail; ( sleep 0.2; exec \"$<TARGET_FILE:host>\" ) 2>&1 | true"
 )
 
-add_subdirectory(layers)
+# A sanitizer reports to the standard error and may leave the status alone.
+set_tests_properties(load PROPERTIES
+  ENVIRONMENT "DYLD_INSERT_LIBRARIES=$<TARGET_FILE:bootstrap>;TMPDIR=${output_load}"
+  FAIL_REGULAR_EXPRESSION "Sanitizer;dumper: gave up;dumper: this is not the engine"
+  FIXTURES_SETUP dump
+)
+set_tests_properties(output PROPERTIES FIXTURES_REQUIRED dump)
+set_tests_properties(unread PROPERTIES
+  ENVIRONMENT "DYLD_INSERT_LIBRARIES=$<TARGET_FILE:bootstrap>;TMPDIR=${output_unread}"
+)
 
 file(GLOB_RECURSE sources CONFIGURE_DEPENDS
-  "${PROJECT_SOURCE_DIR}/include/*.hpp"
   "${PROJECT_SOURCE_DIR}/src/*.[ch]pp"
   "${PROJECT_SOURCE_DIR}/tests/*.[ch]pp"
 )

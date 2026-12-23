@@ -75,7 +75,6 @@
                   ./CMakeLists.txt
                   ./CMakePresets.json
                   ./build/cmake
-                  ./include
                   ./src
                   ./tests
                 ];
