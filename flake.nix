@@ -1,5 +1,5 @@
 {
-  description = "A C++ project";
+  description = "A reflection dumper for Unreal Engine 4.26";
 
   inputs.nixpkgs.url = "github:NixOS/nixpkgs/nixpkgs-unstable";
 
