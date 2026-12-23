@@ -211,7 +211,7 @@ TEST_CASE( "a property that is not what its row says differs as a property" ) {
   }
 
   SUBCASE( "without a flag of every number" ) {
-    second.flags = 0x200;
+    second.flags = property::flag::zero_constructed;
   }
 
   CHECK(

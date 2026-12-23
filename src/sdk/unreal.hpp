@@ -77,6 +77,9 @@ namespace dumper::sdk::unreal {
       inline constexpr std::size_t               text = 6;
       inline constexpr Field< std::uint16_t, 4 > header;
       inline constexpr std::uint16_t             wide = 1;
+
+      // The length of the text is what the header has above this many bits.
+      inline constexpr unsigned length_shift = 1;
     } // namespace entry
   } // namespace name_pool
 
@@ -210,6 +213,9 @@ namespace dumper::sdk::unreal {
   // FFieldClass. Its constructor stores the name.
   namespace property_class {
     inline constexpr Field< Name, 0x00 > name;
+
+    // The class of a flag, by the name that the engine gives it.
+    inline constexpr std::string_view boolean = "BoolProperty";
   } // namespace property_class
 
   // FField and FProperty.
@@ -240,9 +246,16 @@ namespace dumper::sdk::unreal {
       // A parameter of a function.
       inline constexpr std::uint64_t parameter = 0x80;
 
-      // What the engine gives every number by itself: zero constructs it, it
-      // is plain data, it needs no destructor, and it can be hashed.
-      inline constexpr std::uint64_t number = 0x0008'0010'4000'0200;
+      // Zero constructs it, it is plain data, it needs no destructor, and it
+      // can be hashed.
+      inline constexpr std::uint64_t zero_constructed = 0x0000'0000'0000'0200;
+      inline constexpr std::uint64_t plain_data       = 0x0000'0000'4000'0000;
+      inline constexpr std::uint64_t no_destructor    = 0x0000'0010'0000'0000;
+      inline constexpr std::uint64_t hashable         = 0x0008'0000'0000'0000;
+
+      // What the engine gives every number by itself.
+      inline constexpr std::uint64_t number
+        = zero_constructed | plain_data | no_destructor | hashable;
     } // namespace flag
 
     // What a class of properties keeps behind the members of FProperty. The

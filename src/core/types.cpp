@@ -23,8 +23,8 @@ namespace dumper {
     using sdk::Address;
 
     // A type of the engine nests two properties deep: a map of enumerations.
-    // The limit is on the depth, and with it on the number, because a map has
-    // two inner properties.
+    // The limit leaves room above that and still bounds the number, because a
+    // map has two inner properties.
     constexpr std::size_t innermost = 6;
 
     // No struct has this many properties, and no enumeration this many
@@ -47,7 +47,7 @@ namespace dumper {
 
       static constexpr std::array table {
         Entry {                   "ArrayProperty",         Extra::element },
-        Entry {                    "BoolProperty",             Extra::bit },
+        Entry {   unreal::property_class::boolean,             Extra::bit },
         Entry {                    "ByteProperty",          Extra::target },
         Entry {                   "ClassProperty", Extra::target_and_meta },
         Entry {                "DelegateProperty",          Extra::target },

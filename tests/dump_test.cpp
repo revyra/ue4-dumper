@@ -113,16 +113,16 @@ TEST_CASE( "the first classes of an engine are dumped" ) {
   auto const   dump = engine.dump( );
 
   CHECK( dump.classes.size( ) == first_classes );
-  CHECK( dump.structs.size( ) == 2 );
-  CHECK( dump.functions.size( ) == 1 );
-  CHECK( dump.enums.size( ) == 2 );
+  CHECK( dump.structs.size( ) == World::first_structs );
+  CHECK( dump.functions.size( ) == World::first_functions );
+  CHECK( dump.enums.size( ) == World::first_enums );
   CHECK( dump.objects == first_objects );
   CHECK( dump.unreadable == 0 );
 
   auto const &object = find( dump.classes, "/Script/CoreUObject.Object" );
 
   CHECK( object.super.empty( ) );
-  CHECK( object.size == 0x30 );
+  CHECK( std::cmp_equal( object.size, unreal::object::size ) );
   CHECK( object.properties.empty( ) );
   CHECK( find( dump.classes, "/Script/CoreUObject.Class" ).super
          == "/Script/CoreUObject.Struct" );
@@ -282,7 +282,7 @@ TEST_CASE( "the default object of a class of types is no type" ) {
 
   for ( auto const type : { core.type, core.function, core.enumeration } ) {
     put( world.add_object( type, world.name( "Default__Type" ), core.package,
-                           0x200 ),
+                           World::type_size ),
          unreal::object::flags, unreal::object::class_default | 0x21U );
   }
 
@@ -291,8 +291,8 @@ TEST_CASE( "the default object of a class of types is no type" ) {
   CHECK( dump.objects == first_objects + 3 );
   CHECK( dump.unreadable == 0 );
   CHECK( dump.classes.size( ) == first_classes );
-  CHECK( dump.functions.size( ) == 1 );
-  CHECK( dump.enums.size( ) == 2 );
+  CHECK( dump.functions.size( ) == World::first_functions );
+  CHECK( dump.enums.size( ) == World::first_enums );
 }
 
 TEST_CASE( "an object that describes no type is counted and no more" ) {
@@ -336,9 +336,9 @@ TEST_CASE( "a name has its number behind it, and may be UTF-16" ) {
 
   numbered.number = 3;
 
-  world.add_object( core.type, numbered, core.package, 0x200 );
+  world.add_object( core.type, numbered, core.package, World::type_size );
   world.add_object( core.type, world.name( u"\u0416\u0438\u0432" ),
-                    core.package, 0x200 );
+                    core.package, World::type_size );
 
   auto const dump = engine.dump( );
 
@@ -402,8 +402,8 @@ TEST_CASE( "a name of a block that the pool does not have is no name" ) {
   // The table of blocks ends with the first one, and what lies behind it in
   // memory is not the pool.
   constexpr unreal::Name absent {
-    .comparison = 0x0005'0000,
-    .display    = 0x0005'0000,
+    .comparison = 5U << unreal::name_pool::shift,
+    .display    = 5U << unreal::name_pool::shift,
     .number     = 0,
   };
 
@@ -418,10 +418,12 @@ TEST_CASE( "a name of a block that the pool does not have is no name" ) {
 TEST_CASE( "a name that would end behind its block is no name" ) {
   Engine engine;
 
-  // The entry starts eight bytes before the end of the block and says that
-  // its text is a hundred long.
+  // The entry starts two strides before the end of the block and says that its
+  // text is a hundred long.
   put( add_class( engine, "Named" ), unreal::object::name,
-       engine.world( ).plant( 0xFFFE, 100 ) );
+       engine.world( ).plant( static_cast< std::uint16_t >(
+                                ( 1U << unreal::name_pool::shift ) - 2U ),
+                              100 ) );
 
   auto const dump = engine.dump( );
 

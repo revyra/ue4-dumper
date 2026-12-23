@@ -83,8 +83,15 @@ namespace dumper::fake {
     };
 
     // How many objects a world starts with, and how many of them are classes.
-    static constexpr std::size_t first_objects = 17;
-    static constexpr std::size_t first_classes = 9;
+    static constexpr std::size_t first_objects   = 17;
+    static constexpr std::size_t first_classes   = 9;
+    static constexpr std::size_t first_structs   = 2;
+    static constexpr std::size_t first_functions = 1;
+    static constexpr std::size_t first_enums     = 2;
+
+    // What an object that describes a type takes: more than a dump reads of
+    // any of them.
+    static constexpr std::size_t type_size = 0x200;
 
     using Constant = std::pair< std::string_view, std::int64_t >;
 

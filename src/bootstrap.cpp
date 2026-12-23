@@ -27,11 +27,15 @@ namespace {
   namespace sdk     = dumper::sdk;
   namespace symbols = dumper::sdk::unreal::symbols;
 
+  // What every report starts with. The test `load` fails on this prefix and on
+  // how some reports begin: tests/CMakeLists.txt.
+  constexpr std::string_view prefix = "dumper: ";
+
   template < typename... Arguments >
   auto report( std::format_string< Arguments... > format,
                Arguments &&...arguments ) -> void {
     sdk::print( std::format(
-      "dumper: {}\n",
+      "{}{}\n", prefix,
       std::format( format, std::forward< Arguments >( arguments )... ) ) );
   }
 
@@ -43,7 +47,9 @@ namespace {
   // same, with a word about it and less often. False when the flag cannot be
   // read.
   auto wait_for( sdk::Address running ) -> bool {
-    constexpr std::chrono::minutes patience { 5 };
+    constexpr std::chrono::minutes      patience { 5 };
+    constexpr std::chrono::milliseconds pause { 100 };
+    constexpr std::chrono::milliseconds long_pause { 1000 };
 
     auto const started = Clock::now( );
     bool       overdue = false;
@@ -63,9 +69,7 @@ namespace {
                 patience );
       }
 
-      std::this_thread::sleep_for( overdue
-                                     ? std::chrono::milliseconds { 1000 }
-                                     : std::chrono::milliseconds { 100 } );
+      std::this_thread::sleep_for( overdue ? long_pause : pause );
     }
   }
 
@@ -200,7 +204,7 @@ namespace {
     dumper::Session session_;
   };
 
-  // Dumps every ten seconds, keeps every type that a dump has shown, and
+  // Dumps again after each pause, keeps every type that a dump has shown, and
   // writes the file anew when a dump brought one that is new or has changed:
   // the engine goes on loading types long after its startup, and lets them go
   // again.
@@ -279,11 +283,13 @@ namespace {
     try {
       run( );
     } catch ( std::exception const &failure ) {
-      sdk::print( "dumper: gave up: " );
+      sdk::print( prefix );
+      sdk::print( "gave up: " );
       sdk::print( failure.what( ) );
       sdk::print( "\n" );
     } catch ( ... ) {
-      sdk::print( "dumper: gave up\n" );
+      sdk::print( prefix );
+      sdk::print( "gave up\n" );
     }
   }
 
@@ -295,7 +301,8 @@ namespace {
     try {
       std::thread { guarded }.detach( );
     } catch ( ... ) {
-      sdk::print( "dumper: no thread could be started\n" );
+      sdk::print( prefix );
+      sdk::print( "no thread could be started\n" );
     }
   }
 } // namespace

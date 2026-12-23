@@ -103,7 +103,7 @@ namespace dumper {
     }
 
     bool const        wide   = ( *header & entry::wide ) != 0;
-    std::size_t const length = *header >> 1U;
+    std::size_t const length = *header >> entry::length_shift;
     std::size_t const size   = wide ? length * sizeof( char16_t ) : length;
 
     if ( length > pool::longest || size > room - entry::text ) {

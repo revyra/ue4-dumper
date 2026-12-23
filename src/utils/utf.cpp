@@ -7,12 +7,21 @@ namespace dumper::utils {
   namespace {
     constexpr char32_t replacement = 0xFFFD;
 
+    // The first code unit that is the first half of a surrogate pair.
+    constexpr char32_t first_high_surrogate = 0xD800;
+
+    // The first code unit that is the second half of a surrogate pair.
+    constexpr char32_t first_low_surrogate = 0xDC00;
+
+    // The first code point that UTF-16 writes as a surrogate pair.
+    constexpr char32_t first_supplementary = 0x1'0000;
+
     constexpr auto is_high_surrogate( char32_t unit ) -> bool {
-      return unit >= 0xD800 && unit <= 0xDBFF;
+      return unit >= first_high_surrogate && unit <= 0xDBFF;
     }
 
     constexpr auto is_low_surrogate( char32_t unit ) -> bool {
-      return unit >= 0xDC00 && unit <= 0xDFFF;
+      return unit >= first_low_surrogate && unit <= 0xDFFF;
     }
 
     // The low bits of a code point, as a byte that continues a sequence.
@@ -26,7 +35,7 @@ namespace dumper::utils {
       } else if ( point < 0x800 ) {
         text.push_back( static_cast< char >( 0xC0U | ( point >> 6U ) ) );
         text.push_back( continuation( point, 0 ) );
-      } else if ( point < 0x1'0000 ) {
+      } else if ( point < first_supplementary ) {
         text.push_back( static_cast< char >( 0xE0U | ( point >> 12U ) ) );
         text.push_back( continuation( point, 6 ) );
         text.push_back( continuation( point, 0 ) );
@@ -63,8 +72,9 @@ namespace dumper::utils {
         continue;
       }
 
-      append( result,
-              0x1'0000 + ( ( unit - 0xD800 ) << 10U ) + ( next - 0xDC00 ) );
+      append( result, first_supplementary
+                        + ( ( unit - first_high_surrogate ) << 10U )
+                        + ( next - first_low_surrogate ) );
       text.remove_prefix( 1 );
     }
 

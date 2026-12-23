@@ -15,6 +15,8 @@
 #include <utility>
 
 namespace dumper::fake {
+  static_assert( World::type_size >= sdk::unreal::function::size );
+
   namespace {
     namespace unreal = sdk::unreal;
 
@@ -25,9 +27,6 @@ namespace dumper::fake {
     // What lies behind the block of names and can be read as well, so that a
     // name that goes on behind the block is one that the pool must refuse.
     constexpr std::size_t slack = 2 * unreal::name_pool::longest;
-
-    // More than the dump reads of any object that describes a type.
-    constexpr std::size_t type_size = 0x200;
 
     constexpr sdk::Field< Address, 0 > pointer;
 
@@ -209,7 +208,8 @@ namespace dumper::fake {
     -> unreal::Name {
     put( block_ + ( unreal::name_pool::stride * place ),
          unreal::name_pool::entry::header,
-         static_cast< std::uint16_t >( length << 1U ) );
+         static_cast< std::uint16_t >(
+           length << unreal::name_pool::entry::length_shift ) );
 
     return { .comparison = place, .display = place, .number = 0 };
   }
@@ -374,9 +374,10 @@ namespace dumper::fake {
     }
 
     put( start, sdk::Field< std::uint32_t, 0 > {}, identifier );
-    put( start, layout::entry::header,
-         static_cast< std::uint16_t >(
-           ( length << 1U ) | ( wide ? layout::entry::wide : 0U ) ) );
+    put(
+      start, layout::entry::header,
+      static_cast< std::uint16_t >( ( length << layout::entry::length_shift )
+                                    | ( wide ? layout::entry::wide : 0U ) ) );
     std::ranges::copy(
       text, reinterpret_cast< std::byte * >( start + layout::entry::text ) );
 

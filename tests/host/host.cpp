@@ -61,13 +61,14 @@ namespace {
 
     running = true;
 
-    for ( milliseconds waited { 0 }; waited < seconds { 30 };
-          waited += milliseconds { 20 } ) {
+    constexpr milliseconds step { 20 };
+
+    for ( milliseconds waited { 0 }; waited < seconds { 30 }; waited += step ) {
       if ( std::filesystem::exists( dump ) ) {
         return EXIT_SUCCESS;
       }
 
-      std::this_thread::sleep_for( milliseconds { 20 } );
+      std::this_thread::sleep_for( step );
     }
 
     return EXIT_FAILURE;

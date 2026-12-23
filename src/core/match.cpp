@@ -2,6 +2,7 @@
 
 #include "core/dump.hpp"
 #include "sdk/known.hpp"
+#include "sdk/unreal.hpp"
 
 #include <algorithm>
 #include <bit>
@@ -80,7 +81,7 @@ namespace dumper {
     auto flags_of( Struct const &read ) {
       return read.properties
            | std::views::filter( []( Property const &property ) -> bool {
-               return property.type == "BoolProperty";
+               return property.type == sdk::unreal::property_class::boolean;
              } );
     }
 
