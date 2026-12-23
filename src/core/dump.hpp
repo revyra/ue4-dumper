@@ -148,9 +148,6 @@ namespace dumper {
   // Says in a sentence what the layout of the engine differed in.
   [[nodiscard]] auto describe( DumpError error ) -> std::string_view;
 
-  // Every type that the dumps of one program have shown. The engine loads
-  // types as it needs them and lets them go again, so a dump has only those of
-  // its moment, and the archive keeps what the dumps had between them.
   // What a dump changed in an archive.
   struct Change {
     // How many types the archive did not have.
@@ -159,29 +156,56 @@ namespace dumper {
     // The paths of the types that the dump reads differently than the archive
     // had them.
     std::vector< std::string > replaced;
+
+    // How many types of the dump had the path of a type before them in the
+    // same dump. An engine has two objects of one path while it replaces a
+    // type that a script defines.
+    std::size_t repeated = 0;
   };
 
+  // Whether the dump left the types of the archive as they were.
+  [[nodiscard]] inline auto is_empty( Change const &change ) -> bool {
+    return change.added == 0 && change.replaced.empty( );
+  }
+
+  // Every type that the dumps of one program have shown. The engine loads
+  // types as it needs them and lets them go again, so a dump has only those of
+  // its moment, and the archive keeps what the dumps had between them.
   class Archive {
   public:
     // Takes the types of a dump in: a type that the archive has is replaced by
-    // what the dump says about it now, and one that the dump lacks stays.
+    // what the dump says about it now, and one that the dump lacks stays. Of
+    // the types of a dump that share a path the first one counts, so that two
+    // of them do not replace each other with every dump.
     auto add( Dump fresh ) -> Change;
 
     // The types in the order in which they first came. The numbers of objects
-    // are those of the dump that was added last.
+    // are those of the last dump that changed a type, so that they belong to
+    // what was written when the types last changed.
     [[nodiscard]] auto types( ) const -> Dump const & {
       return all_;
     }
 
   private:
-    // Where in its list the type of a path is.
-    using Index = std::unordered_map< std::string, std::size_t >;
+    // Where in its list the type of a path is, and the number of the dump
+    // that had the path last.
+    struct Place {
+      std::size_t position = 0;
+      std::size_t dump     = 0;
+    };
 
-    Dump  all_;
-    Index classes_;
-    Index structs_;
-    Index functions_;
-    Index enums_;
+    using Index = std::unordered_map< std::string, Place >;
+
+    template < typename Type >
+    auto merge( std::vector< Type > &into, Index &index,
+                std::vector< Type > fresh, Change &change ) const -> void;
+
+    Dump        all_;
+    std::size_t dumps_ = 0;
+    Index       classes_;
+    Index       structs_;
+    Index       functions_;
+    Index       enums_;
   };
 
   // The program that a dump was taken from.

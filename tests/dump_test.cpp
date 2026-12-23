@@ -547,6 +547,35 @@ TEST_CASE( "an archive keeps what its dumps had between them" ) {
   CHECK( archive.types( ).classes == expected );
   CHECK( archive.types( ).objects == 5 );
   CHECK( archive.types( ).unreadable == 0 );
+
+  // A dump that changes no type leaves the numbers with the types that they
+  // were counted with.
+  second.objects    = 9;
+  second.unreadable = 4;
+
+  CHECK( dumper::is_empty( archive.add( second ) ) );
+  CHECK( archive.types( ).objects == 5 );
+  CHECK( archive.types( ).unreadable == 0 );
+}
+
+TEST_CASE( "of the types of a dump that share a path the first one counts" ) {
+  Dump dump;
+
+  dump.classes = { plain( "/A.One", 8 ), plain( "/A.One", 16 ) };
+
+  dumper::Archive archive;
+
+  auto const first = archive.add( dump );
+
+  CHECK( first.added == 1 );
+  CHECK( first.repeated == 1 );
+
+  // The two do not replace each other with every dump.
+  auto const second = archive.add( dump );
+
+  CHECK( dumper::is_empty( second ) );
+  CHECK( second.repeated == 1 );
+  CHECK( archive.types( ).classes == std::vector { plain( "/A.One", 8 ) } );
 }
 
 TEST_CASE( "a dump is one JSON document" ) {

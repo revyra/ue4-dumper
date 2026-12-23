@@ -125,6 +125,12 @@ namespace {
       report( "reads differently: {}", path );
     }
 
+    if ( change.repeated > 0 ) {
+      report( "{} types have the path of another type of the same dump; the "
+              "first of a path is the one in the file",
+              change.repeated );
+    }
+
     return true;
   }
 
@@ -167,7 +173,7 @@ namespace {
       if ( read ) {
         auto const change = archive.add( std::move( *read ) );
 
-        if ( ( change.added > 0 || !change.replaced.empty( ) )
+        if ( !dumper::is_empty( change )
              && !write( archive.types( ), image, change, started ) ) {
           return;
         }
