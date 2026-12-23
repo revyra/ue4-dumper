@@ -13,7 +13,6 @@
 #include <span>
 #include <string>
 #include <utility>
-#include <vector>
 
 namespace dumper {
   namespace {
@@ -110,12 +109,12 @@ namespace dumper {
       return std::nullopt;
     }
 
-    std::vector< std::byte > text( size );
+    auto const text = sdk::read_bytes( start + entry::text, size );
 
-    if ( !sdk::read_memory( start + entry::text, text ) ) {
+    if ( !text ) {
       return std::nullopt;
     }
 
-    return utils::to_utf8( wide ? units( text ) : widen( text ) );
+    return utils::to_utf8( wide ? units( *text ) : widen( *text ) );
   }
 } // namespace dumper

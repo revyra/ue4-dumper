@@ -1,7 +1,8 @@
 #pragma once
 
 #include <concepts>
-#include <cstdint>
+#include <format>
+#include <iterator>
 #include <string>
 #include <string_view>
 
@@ -19,16 +20,18 @@ namespace dumper::utils {
 
     // The text is UTF-8.
     auto string( std::string_view text ) -> void;
-    auto number( std::int64_t value ) -> void;
-    auto number( std::uint64_t value ) -> void;
     auto null( ) -> void;
 
-    auto number( std::signed_integral auto value ) -> void {
-      number( std::int64_t { value } );
-    }
+    // An integer of any width, written as a number. A truth value is no
+    // number and does not compile, so that none is written as 0 or 1 by
+    // accident.
+    template < std::integral Value >
+      requires ( !std::same_as< Value, bool > )
+    auto number( Value value ) -> void {
+      separate( );
+      std::format_to( std::back_inserter( text_ ), "{:d}", value );
 
-    auto number( std::unsigned_integral auto value ) -> void {
-      number( std::uint64_t { value } );
+      follows_ = true;
     }
 
     // Ends the document and hands it over.

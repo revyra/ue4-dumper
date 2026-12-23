@@ -33,13 +33,10 @@ namespace dumper {
       headers_.emplace( object.address, object );
     }
 
-    // The head that was kept, or else the one that is there now.
-    [[nodiscard]] auto header( sdk::Address address ) const
-      -> std::optional< Object >;
-
-    // The path of an object. Empty for no object, and for one whose names
-    // cannot be read.
-    [[nodiscard]] auto of( sdk::Address address ) -> std::string;
+    // The path of an object. Empty for no object. There is none for an object
+    // whose names cannot be read, so that the two are not taken for each other.
+    [[nodiscard]] auto of( sdk::Address address )
+      -> std::optional< std::string >;
 
     // Lets the paths go, and not the heads. What was named before a head was
     // kept is named anew.
@@ -48,6 +45,10 @@ namespace dumper {
     }
 
   private:
+    // The head that was kept, or else the one that is there now.
+    [[nodiscard]] auto header( sdk::Address address ) const
+      -> std::optional< Object >;
+
     Names                                           names_;
     std::unordered_map< sdk::Address, Object >      headers_;
     std::unordered_map< sdk::Address, std::string > paths_;

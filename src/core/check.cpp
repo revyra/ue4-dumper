@@ -10,12 +10,15 @@
 
 #include <algorithm>
 #include <array>
+#include <concepts>
 #include <cstddef>
 #include <cstdint>
 #include <expected>
+#include <functional>
 #include <optional>
 #include <span>
 #include <string_view>
+#include <type_traits>
 #include <utility>
 
 namespace dumper {
@@ -58,15 +61,17 @@ namespace dumper {
       }
 
     private:
-      // The type of a class that has the path. Zero when there is none.
-      auto find( Address type, std::string_view wanted ) -> Address {
+      // The type of a class that has the path. None when the program has none.
+      auto find( Address type, std::string_view wanted )
+        -> std::optional< Object > {
         auto const found = std::ranges::find_if(
           found_.types, [ & ]( Object const &object ) -> bool {
             return object.type == type
                 && types_->paths( ).of( object.address ) == wanted;
           } );
 
-        return found == found_.types.end( ) ? 0 : found->address;
+        return found == found_.types.end( ) ? std::nullopt
+                                            : std::optional { *found };
       }
 
       auto find_core( ) -> std::expected< Core, Refusal > {
@@ -81,30 +86,28 @@ namespace dumper {
           return refuse( DumpError::class_of_classes_missing );
         }
 
-        Core const core {
-          .object        = find( self->address, known::first::object ),
-          .field         = find( self->address, known::first::field ),
-          .structure     = find( self->address, known::first::structure ),
-          .type          = self->address,
-          .script_struct = find( self->address, known::first::script_struct ),
-          .function      = find( self->address, known::first::function ),
-          .enumeration   = find( self->address, known::first::enumeration ),
-        };
+        auto const type        = self->address;
+        auto const object      = find( type, known::first::object );
+        auto const field       = find( type, known::first::field );
+        auto const structure   = find( type, known::first::structure );
+        auto const script      = find( type, known::first::script_struct );
+        auto const function    = find( type, known::first::function );
+        auto const enumeration = find( type, known::first::enumeration );
 
-        if ( std::ranges::contains(
-               std::array {
-                 core.object,
-                 core.field,
-                 core.structure,
-                 core.script_struct,
-                 core.function,
-                 core.enumeration,
-               },
-               Address { 0 } ) ) {
+        if ( !object || !field || !structure || !script || !function
+             || !enumeration ) {
           return refuse( DumpError::core_class_missing );
         }
 
-        return core;
+        return Core {
+          .object        = object->address,
+          .field         = field->address,
+          .structure     = structure->address,
+          .type          = type,
+          .script_struct = script->address,
+          .function      = function->address,
+          .enumeration   = enumeration->address,
+        };
       }
 
       auto verify( ) -> std::expected< void, Refusal > {
@@ -177,14 +180,16 @@ namespace dumper {
 
       // What the engine says about the type of a class under the path. None
       // when the program has no such type, or it cannot be read.
-      template < typename Type >
-      auto
-        told( Address type, std::string_view path,
-              auto ( Types::*read )( Object const & )->std::optional< Type > )
-          -> std::optional< Type > {
-        auto const object = types_->paths( ).header( find( type, path ) );
+      template < std::invocable< Types &, Object const & > Read >
+      auto told( Address type, std::string_view path, Read read )
+        -> std::invoke_result_t< Read, Types &, Object const & > {
+        auto const object = find( type, path );
 
-        return object ? ( types_->*read )( *object ) : std::nullopt;
+        if ( !object ) {
+          return std::nullopt;
+        }
+
+        return std::invoke( read, *types_, *object );
       }
 
       // Holds the structs of one class of types against what every game has

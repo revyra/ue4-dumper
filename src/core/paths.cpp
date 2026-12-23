@@ -18,7 +18,7 @@ namespace dumper {
                                     : std::optional { known->second };
   }
 
-  auto Paths::of( sdk::Address address ) -> std::string {
+  auto Paths::of( sdk::Address address ) -> std::optional< std::string > {
     std::vector< std::pair< sdk::Address, std::string > > chain;
     std::string                                           result;
 
@@ -34,7 +34,7 @@ namespace dumper {
       auto       name   = object ? text( object->name ) : std::nullopt;
 
       if ( !name || chain.size( ) == deepest ) {
-        return {};
+        return std::nullopt;
       }
 
       chain.emplace_back( current, std::move( *name ) );
@@ -46,6 +46,11 @@ namespace dumper {
       result = result.empty( ) ? name : std::format( "{}.{}", result, name );
 
       paths_.emplace( object, result );
+    }
+
+    // An object whose names are all empty has no path to be told by.
+    if ( result.empty( ) && address != 0 ) {
+      return std::nullopt;
     }
 
     return result;

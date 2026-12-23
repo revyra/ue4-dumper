@@ -143,11 +143,11 @@ namespace dumper {
           auto const super
             = sdk::read( current, sdk::unreal::structure::super );
 
-          if ( own.empty( ) || !super ) {
+          if ( !own || !super ) {
             return std::nullopt;
           }
 
-          if ( auto const found = kind_of( own ); found != Kind::other ) {
+          if ( auto const found = kind_of( *own ); found != Kind::other ) {
             return found;
           }
 

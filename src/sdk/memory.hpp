@@ -7,6 +7,7 @@
 #include <cstdint>
 #include <optional>
 #include <span>
+#include <vector>
 
 // The memory of the process that the library is in. The engine changes it while
 // the library reads, and a pointer in it may lead nowhere, so no read goes
@@ -73,6 +74,18 @@ namespace dumper::sdk {
     }
 
     return utils::from_bytes< Type >( bytes );
+  }
+
+  // A copy of a range. There is none when a part of it cannot be read.
+  [[nodiscard]] inline auto read_bytes( Address address, std::size_t size )
+    -> std::optional< std::vector< std::byte > > {
+    std::vector< std::byte > bytes( size );
+
+    if ( !read_memory( address, bytes ) ) {
+      return std::nullopt;
+    }
+
+    return bytes;
   }
 
   // One member, read by itself.

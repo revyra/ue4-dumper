@@ -7,6 +7,7 @@
 #include <algorithm>
 #include <bit>
 #include <cstdint>
+#include <functional>
 #include <optional>
 #include <ranges>
 #include <span>
@@ -44,25 +45,27 @@ namespace dumper {
           && property.inner.front( ).size == member.inner->size;
     }
 
-    // The properties that stand for the members, in the order of the members.
-    // None when one of the members has no property. When the members are all
-    // that there may be, they stand in their places.
-    auto pair_up( std::span< Property const >      properties,
-                  std::span< known::Member const > members, bool exact )
-      -> std::optional< std::vector< Property const * > > {
-      std::vector< Property const * > found;
+    // The properties that stand for some members, one for each, in the order
+    // of the members.
+    using Paired = std::vector< std::reference_wrapper< Property const > >;
 
-      if ( exact ) {
-        if ( properties.size( ) != members.size( ) ) {
-          return std::nullopt;
-        }
-
-        for ( auto const &property : properties ) {
-          found.push_back( &property );
-        }
-
-        return found;
+    // The properties as they stand, when the members are all that there may
+    // be. None when there are more or fewer.
+    auto in_place( std::span< Property const >      properties,
+                   std::span< known::Member const > members )
+      -> std::optional< Paired > {
+      if ( properties.size( ) != members.size( ) ) {
+        return std::nullopt;
       }
+
+      return properties | std::ranges::to< Paired >( );
+    }
+
+    // The property of each member by its name. None when a member has none.
+    auto by_name( std::span< Property const >      properties,
+                  std::span< known::Member const > members )
+      -> std::optional< Paired > {
+      Paired found;
 
       for ( auto const &member : members ) {
         auto const place
@@ -72,7 +75,7 @@ namespace dumper {
           return std::nullopt;
         }
 
-        found.push_back( &*place );
+        found.emplace_back( *place );
       }
 
       return found;
@@ -139,25 +142,17 @@ namespace dumper {
 
   auto mismatch( Struct const &read, known::Struct const &expected )
     -> std::optional< DumpError > {
-    auto const found
-      = pair_up( read.properties, expected.members, expected.exact );
+    auto const found = expected.exact
+                       ? in_place( read.properties, expected.members )
+                       : by_name( read.properties, expected.members );
 
     if ( !found || ( expected.size && read.size != *expected.size )
-         || ( expected.alignment && read.alignment != *expected.alignment ) ) {
+         || ( expected.alignment && read.alignment != *expected.alignment )
+         || !std::ranges::equal( *found, expected.members, is_member ) ) {
       return DumpError::properties_differ;
     }
 
-    auto const pairs = std::views::zip( *found, expected.members );
-
-    if ( !std::ranges::all_of( pairs, []( auto const &pair ) -> bool {
-           return is_member( *std::get< 0 >( pair ), std::get< 1 >( pair ) );
-         } ) ) {
-      return DumpError::properties_differ;
-    }
-
-    if ( !std::ranges::all_of( pairs, []( auto const &pair ) -> bool {
-           return refers_alike( *std::get< 0 >( pair ), std::get< 1 >( pair ) );
-         } ) ) {
+    if ( !std::ranges::equal( *found, expected.members, refers_alike ) ) {
       return DumpError::targets_differ;
     }
 
@@ -170,18 +165,13 @@ namespace dumper {
 
   auto matches( Function const &read, known::Function const &expected )
     -> bool {
-    auto const found = pair_up( read.parameters, expected.parameters, true );
+    auto const found = in_place( read.parameters, expected.parameters );
 
     return found
         && ( read.flags & ( expected.set | expected.clear ) ) == expected.set
         && read.parameters_size == expected.parameters_size
-        && std::ranges::all_of( std::views::zip( *found, expected.parameters ),
-                                []( auto const &pair ) -> bool {
-                                  return is_member( *std::get< 0 >( pair ),
-                                                    std::get< 1 >( pair ) )
-                                      && refers_alike( *std::get< 0 >( pair ),
-                                                       std::get< 1 >( pair ) );
-                                } );
+        && std::ranges::equal( *found, expected.parameters, is_member )
+        && std::ranges::equal( *found, expected.parameters, refers_alike );
   }
 
   auto matches( Enum const &read, known::Enumeration const &expected ) -> bool {

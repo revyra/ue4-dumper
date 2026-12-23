@@ -8,7 +8,9 @@
 #include <cstddef>
 #include <cstdint>
 #include <optional>
+#include <span>
 #include <string>
+#include <string_view>
 #include <unordered_map>
 #include <vector>
 
@@ -51,16 +53,23 @@ namespace dumper {
     auto property( sdk::Address address, std::size_t depth )
       -> std::optional< Link >;
 
-    // Names the object that a type refers to. A type may refer to none, and
-    // then the name stays empty. False when it refers to an object that cannot
-    // be named: an empty name must not stand for both.
-    auto refer( std::string &name, sdk::Address object ) -> bool;
+    // What the class of a property keeps behind the shared members.
+    struct Tail {
+      std::string             target;
+      std::string             meta;
+      std::optional< Bit >    bit;
+      std::vector< Property > inner;
+    };
 
-    // Adds what the class of a property keeps behind the shared members.
-    auto extend( Property &property, sdk::Address tail, std::size_t depth )
-      -> bool;
+    // There is none when the tail cannot be read, and when it refers to an
+    // object that cannot be named: an empty name stands for no object alone.
+    auto tail( std::string_view type, sdk::Address place, std::size_t depth )
+      -> std::optional< Tail >;
 
-    auto nest( Property &outer, sdk::Address inner, std::size_t depth ) -> bool;
+    // The properties at the places, one level further in. There is none when
+    // one of them cannot be read, or the level is one too many.
+    auto nest( std::span< sdk::Address const > places, std::size_t depth )
+      -> std::optional< std::vector< Property > >;
 
     // The name of a class of properties, such as IntProperty.
     auto property_class( sdk::Address address ) -> std::optional< std::string >;

@@ -11,6 +11,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <optional>
+#include <span>
 #include <string>
 #include <string_view>
 #include <utility>
@@ -88,18 +89,17 @@ namespace dumper {
       return std::nullopt;
     }
 
-    auto        own   = paths_.of( object.address );
-    auto        owned = properties( block->get( layout::properties ) );
-    std::string super;
+    auto own   = paths_.of( object.address );
+    auto owned = properties( block->get( layout::properties ) );
+    auto super = paths_.of( block->get( layout::super ) );
 
-    if ( own.empty( ) || !owned || !refer( super, block->get( layout::super ) )
-         || !is_unchanged( object ) ) {
+    if ( !own || !owned || !super || !is_unchanged( object ) ) {
       return std::nullopt;
     }
 
     return Struct {
-      .path       = std::move( own ),
-      .super      = std::move( super ),
+      .path       = std::move( *own ),
+      .super      = std::move( *super ),
       .size       = block->get( layout::properties_size ),
       .alignment  = block->get( layout::alignment ),
       .properties = std::move( *owned ),
@@ -118,14 +118,14 @@ namespace dumper {
     auto own   = paths_.of( object.address );
     auto owned = properties( block->get( unreal::structure::properties ) );
 
-    if ( own.empty( ) || !owned || !is_unchanged( object ) ) {
+    if ( !own || !owned || !is_unchanged( object ) ) {
       return std::nullopt;
     }
 
     auto const native = block->get( layout::native );
 
     return Function {
-      .path            = std::move( own ),
+      .path            = std::move( *own ),
       .flags           = block->get( layout::flags ),
       .native          = native == 0 ? 0 : native - slide_,
       .parameters_size = block->get( layout::parameters_size ),
@@ -139,7 +139,7 @@ namespace dumper {
     auto const block = sdk::Block< layout::extent >::at( object.address );
     auto       own   = paths_.of( object.address );
 
-    if ( !block || own.empty( ) ) {
+    if ( !block || !own ) {
       return std::nullopt;
     }
 
@@ -149,17 +149,18 @@ namespace dumper {
       return std::nullopt;
     }
 
-    std::vector< std::byte > bytes( static_cast< std::size_t >( count )
-                                    * layout::constant::size );
+    auto const bytes = sdk::read_bytes( block->get( layout::constants ),
+                                        static_cast< std::size_t >( count )
+                                          * layout::constant::size );
 
-    if ( !sdk::read_memory( block->get( layout::constants ), bytes ) ) {
+    if ( !bytes ) {
       return std::nullopt;
     }
 
-    Enum result { .path = std::move( own ), .constants = {} };
+    Enum result { .path = std::move( *own ), .constants = {} };
 
     for ( auto const constant :
-          utils::records< layout::constant::size >( bytes ) ) {
+          utils::records< layout::constant::size >( *bytes ) ) {
       auto text = paths_.text( sdk::load( constant, layout::constant::name ) );
 
       if ( !text ) {
@@ -213,7 +214,13 @@ namespace dumper {
       return std::nullopt;
     }
 
-    Link link {
+    auto own = tail( *type, address + layout::size, depth );
+
+    if ( !own ) {
+      return std::nullopt;
+    }
+
+    return Link {
       .property = {
         .name   = std::move( *name ),
         .type   = std::move( *type ),
@@ -221,91 +228,107 @@ namespace dumper {
         .size   = block->get( layout::element_size ),
         .count  = block->get( layout::count ),
         .flags  = block->get( layout::flags ),
-        .target = {},
-        .meta   = {},
-        .bit    = {},
-        .inner  = {},
+        .target = std::move( own->target ),
+        .meta   = std::move( own->meta ),
+        .bit    = own->bit,
+        .inner  = std::move( own->inner ),
       },
       .next = block->get( layout::next ),
     };
-
-    if ( !extend( link.property, address + layout::size, depth ) ) {
-      return std::nullopt;
-    }
-
-    return link;
   }
 
-  auto Types::refer( std::string &name, Address object ) -> bool {
-    name = paths_.of( object );
-
-    return object == 0 || !name.empty( );
-  }
-
-  auto Types::extend( Property &property, Address tail, std::size_t depth )
-    -> bool {
+  auto Types::tail( std::string_view type, Address place, std::size_t depth )
+    -> std::optional< Tail > {
     namespace layout = unreal::property::tail;
 
-    auto const extra = extra_of( property.type );
+    auto const extra = extra_of( type );
 
     if ( extra == Extra::none ) {
-      return true;
+      return Tail {};
     }
 
-    auto const block = sdk::Block< layout::extent >::at( tail );
+    auto const block = sdk::Block< layout::extent >::at( place );
 
     if ( !block ) {
-      return false;
+      return std::nullopt;
     }
 
     auto const first  = block->get( layout::first );
     auto const second = block->get( layout::second );
 
+    // Each is there until its class asks for it and it cannot be had.
+    std::optional        target { std::string {} };
+    std::optional        meta { std::string {} };
+    std::optional        inner { std::vector< Property > {} };
+    std::optional< Bit > bit;
+
     switch ( extra ) {
       case Extra::target :
-        return refer( property.target, first );
+        target = paths_.of( first );
+
+        break;
       case Extra::target_and_meta :
-        return refer( property.target, first )
-            && refer( property.meta, second );
+        target = paths_.of( first );
+        meta   = paths_.of( second );
+
+        break;
       case Extra::element :
-        return nest( property, first, depth );
+        inner = nest( std::array { first }, depth );
+
+        break;
       case Extra::key_and_value :
-        return nest( property, first, depth )
-            && nest( property, second, depth );
+        inner = nest( std::array { first, second }, depth );
+
+        break;
       case Extra::enumeration :
-        return refer( property.target, second )
-            && nest( property, first, depth );
+        target = paths_.of( second );
+        inner  = nest( std::array { first }, depth );
+
+        break;
       case Extra::bit :
         if ( block->get( layout::field_mask ) != layout::whole_byte ) {
-          property.bit = Bit {
+          bit = Bit {
             .byte = block->get( layout::byte_offset ),
             .mask = block->get( layout::byte_mask ),
           };
         }
 
-        return true;
+        break;
       case Extra::none :
-        return true;
+        break;
     }
 
-    std::unreachable( );
+    if ( !target || !meta || !inner ) {
+      return std::nullopt;
+    }
+
+    return Tail {
+      .target = std::move( *target ),
+      .meta   = std::move( *meta ),
+      .bit    = bit,
+      .inner  = std::move( *inner ),
+    };
   }
 
-  auto Types::nest( Property &outer, Address inner, std::size_t depth )
-    -> bool {
+  auto Types::nest( std::span< Address const > places, std::size_t depth )
+    -> std::optional< std::vector< Property > > {
     if ( depth == innermost ) {
-      return false;
+      return std::nullopt;
     }
 
-    auto link = property( inner, depth + 1 );
+    std::vector< Property > result;
 
-    if ( !link ) {
-      return false;
+    for ( auto const place : places ) {
+      auto link = property( place, depth + 1 );
+
+      if ( !link ) {
+        return std::nullopt;
+      }
+
+      result.push_back( std::move( link->property ) );
     }
 
-    outer.inner.push_back( std::move( link->property ) );
-
-    return true;
+    return result;
   }
 
   auto Types::property_class( Address address )

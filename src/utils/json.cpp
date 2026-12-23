@@ -1,6 +1,5 @@
 #include "utils/json.hpp"
 
-#include <cstdint>
 #include <format>
 #include <iterator>
 #include <string>
@@ -46,20 +45,6 @@ namespace dumper::utils {
   auto Json::string( std::string_view text ) -> void {
     separate( );
     quote( text );
-
-    follows_ = true;
-  }
-
-  auto Json::number( std::int64_t value ) -> void {
-    separate( );
-    std::format_to( std::back_inserter( text_ ), "{}", value );
-
-    follows_ = true;
-  }
-
-  auto Json::number( std::uint64_t value ) -> void {
-    separate( );
-    std::format_to( std::back_inserter( text_ ), "{}", value );
 
     follows_ = true;
   }
