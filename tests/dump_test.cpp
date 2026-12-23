@@ -1,4 +1,5 @@
 #include "core/dump.hpp"
+#include "core/session.hpp"
 #include "fake/world.hpp"
 #include "sdk/memory.hpp"
 #include "sdk/unreal.hpp"
@@ -493,6 +494,40 @@ TEST_CASE( "an engine of another layout is refused" ) {
     CHECK( dumper::dump( engine.roots( ) )
            == std::unexpected( DumpError::properties_differ ) );
   }
+}
+
+TEST_CASE( "an engine that was never read is given up after a few tries" ) {
+  using dumper::Failure;
+
+  dumper::Session session;
+
+  CHECK( session.failed( ) == Failure::first );
+  CHECK( session.failed( ) == Failure::another );
+  CHECK( session.failed( ) == Failure::last );
+  CHECK_FALSE( session.has_read( ) );
+}
+
+TEST_CASE( "an engine that was read once is never given up" ) {
+  using dumper::Failure;
+
+  dumper::Session session;
+
+  // Two failures are not enough to give it up before.
+  CHECK( session.failed( ) == Failure::first );
+  CHECK( session.failed( ) == Failure::another );
+
+  session.succeeded( );
+
+  CHECK( session.has_read( ) );
+  CHECK( session.failed( ) == Failure::first );
+  CHECK( session.failed( ) == Failure::another );
+  CHECK( session.failed( ) == Failure::another );
+  CHECK( session.failed( ) == Failure::another );
+
+  // A dump that is read makes the next failure the first again.
+  session.succeeded( );
+
+  CHECK( session.failed( ) == Failure::first );
 }
 
 TEST_CASE( "an archive counts the types that are new or have changed" ) {

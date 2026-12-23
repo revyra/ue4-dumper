@@ -1,4 +1,5 @@
 #include "core/dump.hpp"
+#include "core/session.hpp"
 #include "sdk/console.hpp"
 #include "sdk/image.hpp"
 #include "sdk/memory.hpp"
@@ -9,6 +10,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <exception>
+#include <expected>
 #include <filesystem>
 #include <format>
 #include <fstream>
@@ -33,23 +35,38 @@ namespace {
       std::format( format, std::forward< Arguments >( arguments )... ) ) );
   }
 
+  using Clock = std::chrono::steady_clock;
+
   // Waits for the engine to say that its startup is over: only then are the
-  // classes of the program all there. False when the flag cannot be read.
+  // classes of the program all there, and the check of the layout would refuse
+  // an engine that lacks some. An engine that takes long is waited for all the
+  // same, with a word about it and less often. False when the flag cannot be
+  // read.
   auto wait_for( sdk::Address running ) -> bool {
     constexpr sdk::Field< std::uint8_t, 0 > flag;
+    constexpr std::chrono::minutes          patience { 5 };
+
+    auto const started = Clock::now( );
+    bool       overdue = false;
 
     while ( true ) {
       auto const value = sdk::read( running, flag );
 
-      if ( !value ) {
-        return false;
+      if ( !value || *value != 0 ) {
+        return value.has_value( );
       }
 
-      if ( *value != 0 ) {
-        return true;
+      if ( !overdue && Clock::now( ) - started > patience ) {
+        overdue = true;
+
+        report( "the engine has not said in {} that its startup is over; "
+                "still waiting",
+                patience );
       }
 
-      std::this_thread::sleep_for( std::chrono::milliseconds { 100 } );
+      std::this_thread::sleep_for( overdue
+                                     ? std::chrono::milliseconds { 1000 }
+                                     : std::chrono::milliseconds { 100 } );
     }
   }
 
@@ -89,8 +106,6 @@ namespace {
 
     return place;
   }
-
-  using Clock = std::chrono::steady_clock;
 
   // Writes the types that the dumps have shown so far, and reports it with
   // what the dump that was started at `started` changed. False when the file
@@ -134,49 +149,73 @@ namespace {
     return true;
   }
 
+  // What the dumps of a program have come to so far.
+  class Watch {
+  public:
+    // Takes the next dump in. False when there is no use in another one: no
+    // dump of the engine can be read, or the file cannot be written.
+    auto take( std::expected< dumper::Dump, dumper::DumpError > read,
+               sdk::MainImage const &image, Clock::time_point started )
+      -> bool {
+      if ( !read ) {
+        return refuse( read.error( ) );
+      }
+
+      session_.succeeded( );
+
+      auto const change = archive_.add( std::move( *read ) );
+
+      return dumper::is_empty( change )
+          || write( archive_.types( ), image, change, started );
+    }
+
+  private:
+    auto refuse( dumper::DumpError error ) -> bool {
+      auto const reason = dumper::describe( error );
+
+      switch ( session_.failed( ) ) {
+        case dumper::Failure::first :
+          report( "the engine cannot be read for now: {}{}", reason,
+                  session_.has_read( ) ? "; the file stays as it is" : "" );
+
+          return true;
+        case dumper::Failure::another :
+          return true;
+        case dumper::Failure::last :
+          // An engine that does not show its objects says nothing of its
+          // layout.
+          if ( error == dumper::DumpError::objects_unreadable ) {
+            report( "the engine never showed its objects: {}", reason );
+          } else {
+            report( "this is not the engine that the layout describes: {}",
+                    reason );
+          }
+
+          return false;
+      }
+
+      std::unreachable( );
+    }
+
+    dumper::Archive archive_;
+    dumper::Session session_;
+  };
+
   // Dumps every ten seconds, keeps every type that a dump has shown, and
   // writes the file anew when a dump brought one that is new or has changed:
   // the engine goes on loading types long after its startup, and lets them go
-  // again. Returns when the first dump finds another engine than the layout
-  // describes, or when the file cannot be written.
+  // again.
   auto watch( dumper::Engine const &engine, sdk::MainImage const &image )
     -> void {
     constexpr std::chrono::seconds pause { 10 };
 
-    dumper::Archive archive;
-    bool            known   = false;
-    bool            answers = true;
+    Watch watch;
 
     while ( true ) {
       auto const started = Clock::now( );
-      auto       read    = dumper::dump( engine );
 
-      if ( !read && !known ) {
-        report( "this is not the engine that the layout describes: {}",
-                dumper::describe( read.error( ) ) );
-
+      if ( !watch.take( dumper::dump( engine ), image, started ) ) {
         return;
-      }
-
-      // An engine that was read before is the one that the layout describes.
-      // When it stops answering it is busy with itself, as it is when it shuts
-      // down and gives all of its objects up.
-      if ( !read && answers ) {
-        report(
-          "the engine cannot be read for now: {}; the file stays as it is",
-          dumper::describe( read.error( ) ) );
-      }
-
-      answers = read.has_value( );
-      known   = known || answers;
-
-      if ( read ) {
-        auto const change = archive.add( std::move( *read ) );
-
-        if ( !dumper::is_empty( change )
-             && !write( archive.types( ), image, change, started ) ) {
-          return;
-        }
       }
 
       std::this_thread::sleep_for( pause );
@@ -211,14 +250,26 @@ namespace {
 
     report( "found the engine in {}; waiting for its startup", image->name );
 
+    if ( image->uuid != dumper::sdk::unreal::build ) {
+      report( "the layout was read from the build {}, and this one is {}; "
+              "the check of the layout decides",
+              dumper::sdk::unreal::build,
+              image->uuid.empty( ) ? "without a UUID" : image->uuid );
+    }
+
     if ( !wait_for( *running ) ) {
       report( "{} cannot be read", symbols::running );
 
       return;
     }
 
-    watch( { .objects = *objects, .names = *names, .slide = image->slide },
-           *image );
+    watch(
+      {
+        .objects = *objects,
+        .names   = *names,
+        .slide   = image->slide,
+      },
+      *image );
   }
 
   // Nothing may unwind into the program that the library is in. What reports a

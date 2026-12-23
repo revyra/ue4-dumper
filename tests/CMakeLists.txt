@@ -33,7 +33,7 @@ add_test(NAME unread
 # A sanitizer reports to the standard error and may leave the status alone.
 set_tests_properties(load PROPERTIES
   ENVIRONMENT "DYLD_INSERT_LIBRARIES=$<TARGET_FILE:bootstrap>;TMPDIR=${output_load}"
-  FAIL_REGULAR_EXPRESSION "Sanitizer;dumper: gave up;dumper: this is not the engine"
+  FAIL_REGULAR_EXPRESSION "Sanitizer;dumper: gave up;dumper: this is not the engine;dumper: the engine "
   FIXTURES_SETUP dump
 )
 set_tests_properties(output PROPERTIES FIXTURES_REQUIRED dump)
