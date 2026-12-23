@@ -4,7 +4,13 @@ add_subdirectory(fake)
 add_subdirectory(host)
 add_subdirectory(layers)
 
-add_executable(unit dump_test.cpp main.cpp memory_test.cpp utils_test.cpp)
+add_executable(unit
+  dump_test.cpp
+  main.cpp
+  match_test.cpp
+  memory_test.cpp
+  utils_test.cpp
+)
 
 target_link_libraries(unit PRIVATE core fake sdk utils doctest::doctest)
 

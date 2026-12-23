@@ -667,6 +667,26 @@ TEST_CASE( "a refusal names the type that the engine reads otherwise" ) {
     CHECK( read.error( ) == DumpError::properties_differ );
     CHECK( read.error( ).type == "/Script/Engine.Actor" );
   }
+
+  SUBCASE( "a function" ) {
+    put( engine.core( ).event, unreal::function::parameters_size, 8 );
+
+    auto const read = dumper::dump( engine.roots( ) );
+
+    REQUIRE_FALSE( read.has_value( ) );
+    CHECK( read.error( ).type
+           == "/Script/CoreUObject.Object.ExecuteUbergraph" );
+  }
+
+  SUBCASE( "an enumeration" ) {
+    put( engine.core( ).axis, unreal::enumeration::count, 2 );
+
+    auto const read = dumper::dump( engine.roots( ) );
+
+    REQUIRE_FALSE( read.has_value( ) );
+    CHECK( read.error( ) == DumpError::enumerations_differ );
+    CHECK( read.error( ).type == "/Script/CoreUObject.EAxis" );
+  }
 }
 
 TEST_CASE( "an engine that keeps what a type refers to elsewhere is refused" ) {
