@@ -1,10 +1,10 @@
 #include "core/dump.hpp"
 
 #include "core/check.hpp"
-#include "core/known.hpp"
 #include "core/objects.hpp"
 #include "core/paths.hpp"
 #include "core/types.hpp"
+#include "sdk/known.hpp"
 #include "sdk/memory.hpp"
 #include "sdk/unreal.hpp"
 
@@ -12,7 +12,9 @@
 #include <cstddef>
 #include <cstdint>
 #include <expected>
+#include <format>
 #include <optional>
+#include <string>
 #include <string_view>
 #include <unordered_map>
 #include <utility>
@@ -20,6 +22,8 @@
 
 namespace dumper {
   namespace {
+    namespace first = sdk::unreal::known::first;
+
     using sdk::Address;
 
     enum class Kind : std::uint8_t {
@@ -36,14 +40,14 @@ namespace dumper {
       using Entry = std::pair< std::string_view, Kind >;
 
       static constexpr std::array table {
-        Entry {          known::path::type,        Kind::type },
-        Entry { known::path::script_struct,   Kind::structure },
-        Entry {      known::path::function,    Kind::function },
-        Entry {   known::path::enumeration, Kind::enumeration },
+        Entry {          first::type,        Kind::type },
+        Entry { first::script_struct,   Kind::structure },
+        Entry {      first::function,    Kind::function },
+        Entry {   first::enumeration, Kind::enumeration },
       };
 
-      for ( auto const &[ known, kind ] : table ) {
-        if ( known == path ) {
+      for ( auto const &[ wanted, kind ] : table ) {
+        if ( wanted == path ) {
           return kind;
         }
       }
@@ -59,14 +63,17 @@ namespace dumper {
         engine_ { engine },
         types_ { engine } { }
 
-      [[nodiscard]] auto run( ) -> std::expected< Dump, DumpError > {
+      [[nodiscard]] auto run( ) -> std::expected< Dump, Refusal > {
         auto const counts = read_objects(
           engine_.objects, [ this ]( Object const &object ) -> void {
             sort( object );
           } );
 
         if ( !counts ) {
-          return std::unexpected( DumpError::objects_unreadable );
+          return std::unexpected( Refusal {
+            .error = DumpError::objects_unreadable,
+            .type  = {},
+          } );
         }
 
         // A class was named when its first object came, which may be before
@@ -111,9 +118,8 @@ namespace dumper {
       auto is_default_of_object( Object const &object ) -> bool {
         auto const name = types_.paths( ).text( object.name );
 
-        return name && known::path::default_object.ends_with( *name )
-            && types_.paths( ).of( object.address )
-                 == known::path::default_object;
+        return name && first::default_object.ends_with( *name )
+            && types_.paths( ).of( object.address ) == first::default_object;
       }
 
       // What the objects of a class are: a class is told by the paths of the
@@ -225,12 +231,12 @@ namespace dumper {
     };
   } // namespace
 
-  auto dump( Engine const &engine ) -> std::expected< Dump, DumpError > {
+  auto dump( Engine const &engine ) -> std::expected< Dump, Refusal > {
     return Reader { engine }.run( );
   }
 
-  auto describe( DumpError error ) -> std::string_view {
-    switch ( error ) {
+  auto describe( Refusal const &refusal ) -> std::string {
+    switch ( refusal.error ) {
       using enum DumpError;
 
       case objects_unreadable :
@@ -246,18 +252,25 @@ namespace dumper {
       case defaults_differ :
         return "no default object of Object has the flag of one";
       case properties_differ :
-        return "Vector is not there as three numbers of four bytes";
+        return std::format( "{} is not there with the size and the properties "
+                            "that every game has",
+                            refusal.type );
       case functions_differ :
-        return "ExecuteUbergraph of Object is not there as the event of a "
-               "script with one integer and code in the program";
+        return std::format( "{} is not there with the flags, the parameters, "
+                            "and the code in the program that every game has",
+                            refusal.type );
       case enumerations_differ :
-        return "EAxis is not there with None, X, Y, and Z from zero";
+        return std::format(
+          "{} is not there with the constants that every game has",
+          refusal.type );
       case bits_differ :
-        return "ARFilter is not there with flags of a byte each, or Actor "
-               "with flags in bit fields";
+        return std::format( "the flags of {} are not in the bytes and bits "
+                            "that every game has them in",
+                            refusal.type );
       case targets_differ :
-        return "ARFilter is not there with a list of names, or Actor with its "
-               "owner and its way to spawn";
+        return std::format(
+          "{} does not refer to what it refers to in every game",
+          refusal.type );
     }
 
     std::unreachable( );

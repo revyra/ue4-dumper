@@ -25,5 +25,5 @@ namespace dumper {
   // does not fill a dump with noise.
   [[nodiscard]] auto check( Found const &found, Types &types,
                             Engine const &engine )
-    -> std::expected< void, DumpError >;
+    -> std::expected< void, Refusal >;
 } // namespace dumper

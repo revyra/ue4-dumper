@@ -154,7 +154,7 @@ namespace {
   public:
     // Takes the next dump in. False when there is no use in another one: no
     // dump of the engine can be read, or the file cannot be written.
-    auto take( std::expected< dumper::Dump, dumper::DumpError > read,
+    auto take( std::expected< dumper::Dump, dumper::Refusal > read,
                sdk::MainImage const &image, Clock::time_point started )
       -> bool {
       if ( !read ) {
@@ -170,8 +170,8 @@ namespace {
     }
 
   private:
-    auto refuse( dumper::DumpError error ) -> bool {
-      auto const reason = dumper::describe( error );
+    auto refuse( dumper::Refusal const &refusal ) -> bool {
+      auto const reason = dumper::describe( refusal );
 
       switch ( session_.failed( ) ) {
         case dumper::Failure::first :
@@ -184,7 +184,7 @@ namespace {
         case dumper::Failure::last :
           // An engine that does not show its objects says nothing of its
           // layout.
-          if ( error == dumper::DumpError::objects_unreadable ) {
+          if ( refusal == dumper::DumpError::objects_unreadable ) {
             report( "the engine never showed its objects: {}", reason );
           } else {
             report( "this is not the engine that the layout describes: {}",

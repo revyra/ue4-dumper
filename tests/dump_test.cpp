@@ -642,6 +642,33 @@ TEST_CASE( "an engine that keeps the bits of a flag elsewhere is refused" ) {
          == std::unexpected( DumpError::bits_differ ) );
 }
 
+TEST_CASE( "a refusal names the type that the engine reads otherwise" ) {
+  Engine engine;
+
+  SUBCASE( "a type that differs" ) {
+    put( engine.core( ).vector, unreal::structure::alignment, 8 );
+
+    auto const read = dumper::dump( engine.roots( ) );
+
+    REQUIRE_FALSE( read.has_value( ) );
+    CHECK( read.error( ).type == "/Script/CoreUObject.Vector" );
+    CHECK( dumper::describe( read.error( ) )
+           == "/Script/CoreUObject.Vector is not there with the size and the "
+              "properties that every game has" );
+  }
+
+  SUBCASE( "a type that is not there" ) {
+    put( engine.core( ).actor, unreal::object::name,
+         engine.world( ).name( "Pawn" ) );
+
+    auto const read = dumper::dump( engine.roots( ) );
+
+    REQUIRE_FALSE( read.has_value( ) );
+    CHECK( read.error( ) == DumpError::properties_differ );
+    CHECK( read.error( ).type == "/Script/Engine.Actor" );
+  }
+}
+
 TEST_CASE( "an engine that keeps what a type refers to elsewhere is refused" ) {
   Engine     engine;
   auto const core = engine.core( );

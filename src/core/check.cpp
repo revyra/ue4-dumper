@@ -1,25 +1,27 @@
 #include "core/check.hpp"
 
 #include "core/dump.hpp"
-#include "core/known.hpp"
+#include "core/match.hpp"
 #include "core/objects.hpp"
 #include "core/types.hpp"
+#include "sdk/known.hpp"
 #include "sdk/memory.hpp"
 #include "sdk/unreal.hpp"
 
 #include <algorithm>
 #include <array>
-#include <concepts>
 #include <cstddef>
 #include <cstdint>
 #include <expected>
 #include <optional>
+#include <span>
 #include <string_view>
 #include <utility>
 
 namespace dumper {
   namespace {
     namespace unreal = sdk::unreal;
+    namespace known  = sdk::unreal::known;
 
     using sdk::Address;
 
@@ -34,6 +36,11 @@ namespace dumper {
       Address enumeration   = 0;
     };
 
+    auto refuse( DumpError error, std::string_view type = {} )
+      -> std::unexpected< Refusal > {
+      return std::unexpected( Refusal { .error = error, .type = type } );
+    }
+
     class Check {
     public:
       Check( Found const &found, Types &types, Engine const &engine ) :
@@ -41,9 +48,9 @@ namespace dumper {
         types_ { &types },
         engine_ { engine } { }
 
-      [[nodiscard]] auto run( ) -> std::expected< void, DumpError > {
+      [[nodiscard]] auto run( ) -> std::expected< void, Refusal > {
         return find_core( ).and_then(
-          [ this ]( Core const &core ) -> std::expected< void, DumpError > {
+          [ this ]( Core const &core ) -> std::expected< void, Refusal > {
             core_ = core;
 
             return verify( );
@@ -62,7 +69,7 @@ namespace dumper {
         return found == found_.types.end( ) ? 0 : found->address;
       }
 
-      auto find_core( ) -> std::expected< Core, DumpError > {
+      auto find_core( ) -> std::expected< Core, Refusal > {
         // The class of all classes is the one object that is its own class.
         auto const self = std::ranges::find_if(
           found_.types, []( Object const &object ) -> bool {
@@ -70,18 +77,18 @@ namespace dumper {
           } );
 
         if ( self == found_.types.end( )
-             || types_->paths( ).of( self->address ) != known::path::type ) {
-          return std::unexpected( DumpError::class_of_classes_missing );
+             || types_->paths( ).of( self->address ) != known::first::type ) {
+          return refuse( DumpError::class_of_classes_missing );
         }
 
         Core const core {
-          .object        = find( self->address, known::path::object ),
-          .field         = find( self->address, known::path::field ),
-          .structure     = find( self->address, known::path::structure ),
+          .object        = find( self->address, known::first::object ),
+          .field         = find( self->address, known::first::field ),
+          .structure     = find( self->address, known::first::structure ),
           .type          = self->address,
-          .script_struct = find( self->address, known::path::script_struct ),
-          .function      = find( self->address, known::path::function ),
-          .enumeration   = find( self->address, known::path::enumeration ),
+          .script_struct = find( self->address, known::first::script_struct ),
+          .function      = find( self->address, known::first::function ),
+          .enumeration   = find( self->address, known::first::enumeration ),
         };
 
         if ( std::ranges::contains(
@@ -94,62 +101,38 @@ namespace dumper {
                  core.enumeration,
                },
                Address { 0 } ) ) {
-          return std::unexpected( DumpError::core_class_missing );
+          return refuse( DumpError::core_class_missing );
         }
 
         return core;
       }
 
-      auto verify( ) -> std::expected< void, DumpError > {
-        using enum DumpError;
-
+      auto verify( ) -> std::expected< void, Refusal > {
         if ( !extends( ) ) {
-          return std::unexpected( inheritance_differs );
+          return refuse( DumpError::inheritance_differs );
         }
 
         if ( !states_sizes( ) ) {
-          return std::unexpected( sizes_differ );
+          return refuse( DumpError::sizes_differ );
         }
 
         // The classes were found among the objects without the flag of a
         // default object, so the flag is on the one and on none of the others.
         if ( !found_.default_object
              || found_.default_object->type != core_.object ) {
-          return std::unexpected( defaults_differ );
+          return refuse( DumpError::defaults_differ );
         }
 
-        if ( !holds( core_.script_struct, known::path::vector,
-                     &Types::structure, known::is_vector ) ) {
-          return std::unexpected( properties_differ );
-        }
-
-        if ( !holds( core_.function, known::path::event, &Types::function,
-                     [ this ]( Function const &read ) -> bool {
-                       return known::is_event( read ) && is_code( read.native );
-                     } ) ) {
-          return std::unexpected( functions_differ );
-        }
-
-        if ( !holds( core_.enumeration, known::path::axis, &Types::enumeration,
-                     known::is_axis ) ) {
-          return std::unexpected( enumerations_differ );
-        }
-
-        if ( !holds( core_.script_struct, known::path::filter,
-                     &Types::structure, known::has_whole_flags )
-             || !holds( core_.type, known::path::actor, &Types::structure,
-                        known::has_bit_fields ) ) {
-          return std::unexpected( bits_differ );
-        }
-
-        if ( !holds( core_.script_struct, known::path::filter,
-                     &Types::structure, known::lists_names )
-             || !holds( core_.type, known::path::actor, &Types::structure,
-                        known::names_targets ) ) {
-          return std::unexpected( targets_differ );
-        }
-
-        return {};
+        return structs( core_.script_struct, known::structs )
+          .and_then( [ this ] -> std::expected< void, Refusal > {
+            return structs( core_.type, known::classes );
+          } )
+          .and_then( [ this ] -> std::expected< void, Refusal > {
+            return functions( );
+          } )
+          .and_then( [ this ] -> std::expected< void, Refusal > {
+            return enumerations( );
+          } );
       }
 
       // Whether the first classes extend each other as those of every engine
@@ -192,17 +175,62 @@ namespace dumper {
           } );
       }
 
-      // Whether the program has the type of a class under the path, and the
-      // engine says about it what `expected` asks for.
+      // What the engine says about the type of a class under the path. None
+      // when the program has no such type, or it cannot be read.
       template < typename Type >
       auto
-        holds( Address type, std::string_view path,
-               auto ( Types::*read )( Object const & )->std::optional< Type >,
-               std::predicate< Type const & > auto expected ) -> bool {
+        told( Address type, std::string_view path,
+              auto ( Types::*read )( Object const & )->std::optional< Type > )
+          -> std::optional< Type > {
         auto const object = types_->paths( ).header( find( type, path ) );
-        auto const told = object ? ( types_->*read )( *object ) : std::nullopt;
 
-        return told && expected( *told );
+        return object ? ( types_->*read )( *object ) : std::nullopt;
+      }
+
+      // Holds the structs of one class of types against what every game has
+      // them as.
+      auto structs( Address type, std::span< known::Struct const > expected )
+        -> std::expected< void, Refusal > {
+        for ( auto const &known : expected ) {
+          auto const read = told( type, known.path, &Types::structure );
+
+          // A struct that is not there differs in all that it has.
+          auto const differs = read
+                               ? mismatch( *read, known )
+                               : std::optional { DumpError::properties_differ };
+
+          if ( differs ) {
+            return refuse( *differs, known.path );
+          }
+        }
+
+        return {};
+      }
+
+      auto functions( ) -> std::expected< void, Refusal > {
+        for ( auto const &known : known::functions ) {
+          auto const read
+            = told( core_.function, known.path, &Types::function );
+
+          if ( !read || !matches( *read, known ) || !is_code( read->native ) ) {
+            return refuse( DumpError::functions_differ, known.path );
+          }
+        }
+
+        return {};
+      }
+
+      auto enumerations( ) -> std::expected< void, Refusal > {
+        for ( auto const &known : known::enumerations ) {
+          auto const read
+            = told( core_.enumeration, known.path, &Types::enumeration );
+
+          if ( !read || !matches( *read, known ) ) {
+            return refuse( DumpError::enumerations_differ, known.path );
+          }
+        }
+
+        return {};
       }
 
       // Whether the address of a function, as a dump has it, is one of the
@@ -219,7 +247,7 @@ namespace dumper {
   } // namespace
 
   auto check( Found const &found, Types &types, Engine const &engine )
-    -> std::expected< void, DumpError > {
+    -> std::expected< void, Refusal > {
     return Check { found, types, engine }.run( );
   }
 } // namespace dumper

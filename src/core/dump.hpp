@@ -145,6 +145,10 @@ namespace dumper {
     inheritance_differs,
     sizes_differ,
     defaults_differ,
+
+    // The engine says about a type that every game has what no game says: of
+    // the properties of a struct, of a function, of an enumeration, of the
+    // bits of a flag, or of what a property refers to.
     properties_differ,
     functions_differ,
     enumerations_differ,
@@ -152,15 +156,31 @@ namespace dumper {
     targets_differ,
   };
 
+  // Why a dump was refused.
+  struct Refusal {
+    DumpError error = DumpError::objects_unreadable;
+
+    // The path of the type of every game that the engine reads otherwise.
+    // Empty when the dump was refused over no such type.
+    std::string_view type;
+
+    friend auto operator== ( Refusal const &, Refusal const & ) -> bool
+      = default;
+
+    friend auto operator== ( Refusal const &refusal, DumpError other ) -> bool {
+      return refusal.error == other;
+    }
+  };
+
   // Reads the types of the engine. Before that it compares what it knows of
   // the layout of the engine with types that every game has, one for each
   // member that it writes out of a type, and refuses a process that differs:
   // its dump would be made of noise.
   [[nodiscard]] auto dump( Engine const &engine )
-    -> std::expected< Dump, DumpError >;
+    -> std::expected< Dump, Refusal >;
 
   // Says in a sentence what the layout of the engine differed in.
-  [[nodiscard]] auto describe( DumpError error ) -> std::string_view;
+  [[nodiscard]] auto describe( Refusal const &refusal ) -> std::string;
 
   // What a dump changed in an archive.
   struct Change {

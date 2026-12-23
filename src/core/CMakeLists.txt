@@ -3,7 +3,7 @@ add_library(core STATIC
   check.cpp
   dump.cpp
   json.cpp
-  known.cpp
+  match.cpp
   names.cpp
   objects.cpp
   paths.cpp

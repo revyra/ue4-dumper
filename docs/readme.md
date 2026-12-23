@@ -38,7 +38,7 @@ A path is the name of an object behind those of the objects around it, outermost
 |---|---|
 | `src/bootstrap.cpp` | The entry of the library: the thread that starts when a process loads it |
 | `src/core/` | The reading of the reflection, and the dump |
-| `src/sdk/` | What is foreign: the layout of the engine, the image of the program, and the calls of the system |
+| `src/sdk/` | What is foreign: the layout of the engine, the types that every game has and that the layout is checked against, the image of the program, and the calls of the system |
 | `src/utils/` | Pieces that know nothing of the project |
 | `tests/` | The tests; in `tests/fake/` an engine made for them, and in `tests/host/` a process that has it |
 | `build/cmake/`, `build/nix/` | The logic of the build |
